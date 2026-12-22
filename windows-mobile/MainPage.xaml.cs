@@ -38,6 +38,8 @@ namespace VKMetroW10M
         private string _feedMode = "all";
         private string _videoFilterMode = "all";
         private VkGroup _activeWallGroup = null;
+        private string _pendingValidationSid = "";
+        private string _pendingCaptchaSid = "";
         private List<VkUser> _cachedFriends = new List<VkUser>();
 
         private static readonly SolidColorBrush AccentBrush = new SolidColorBrush(Color.FromArgb(255, 0, 119, 255));
@@ -75,7 +77,7 @@ namespace VKMetroW10M
                 _api.SetToken(_storage.Settings.AccessToken);
                 HeaderUserTxt.Text = _storage.Settings.UserName ?? "";
                 AccountStatusTxt.Text = "Signed in as " + (_storage.Settings.UserName ?? "VK User");
-                Log("VK Metro v0.0.2.10 ready.");
+                Log("VK Metro v0.0.2.11 ready.");
                 await LoadActivePivotAsync();
                 if (!_storage.Settings.InvisibleMode)
                 {
@@ -84,7 +86,7 @@ namespace VKMetroW10M
             }
             else
             {
-                Log("VK Metro v0.0.2.10 ready. Sign in on settings.");
+                Log("VK Metro v0.0.2.11 ready. Sign in on settings.");
                 MainPivot.SelectedIndex = 10;
             }
         }
@@ -96,6 +98,7 @@ namespace VKMetroW10M
 
         private void MainPage_BackRequested(object sender, BackRequestedEventArgs e)
         {
+            if (AuthWebOverlay.Visibility == Visibility.Visible) { CloseAuthWeb(); e.Handled = true; return; }
             if (VideoOverlay.Visibility == Visibility.Visible) { CloseVideo(); e.Handled = true; return; }
             if (PhotoOverlay.Visibility == Visibility.Visible) { PhotoOverlay.Visibility = Visibility.Collapsed; e.Handled = true; return; }
             if (ComposerOverlay.Visibility == Visibility.Visible) { ComposerOverlay.Visibility = Visibility.Collapsed; e.Handled = true; return; }
@@ -1221,10 +1224,8 @@ namespace VKMetroW10M
             await Launcher.LaunchUriAsync(new Uri(_api.BuildOAuthUrl(cid)));
         }
 
-        private async void SaveTokenBtn_Click(object sender, RoutedEventArgs e)
+        private async Task CompleteSignInWithTokenAsync(string token)
         {
-            string token = VkApiService.ExtractTokenFromInput(TokenBox.Text);
-            if (string.IsNullOrWhiteSpace(token)) { ShowToast("Paste a VK redirect URL or token first."); return; }
             BusyRing.IsActive = true;
             try
             {
@@ -1241,6 +1242,12 @@ namespace VKMetroW10M
                 await _storage.SaveAsync();
                 RenderSavedAccounts();
                 TokenBox.Text = "";
+                LoginPassBox.Password = "";
+                Login2FaBox.Text = "";
+                Login2FaPanel.Visibility = Visibility.Collapsed;
+                LoginCaptchaPanel.Visibility = Visibility.Collapsed;
+                _pendingValidationSid = "";
+                _pendingCaptchaSid = "";
                 StatusTextBox.Text = me.Status ?? "";
                 HeaderUserTxt.Text = me.Name;
                 AccountStatusTxt.Text = "Signed in as " + me.Name;
@@ -1250,6 +1257,130 @@ namespace VKMetroW10M
             }
             catch (Exception ex) { _api.SetToken(""); Log("Auth err: " + ex.Message); ShowToast(ex.Message); }
             finally { BusyRing.IsActive = false; }
+        }
+
+        private async void SaveTokenBtn_Click(object sender, RoutedEventArgs e)
+        {
+            string token = VkApiService.ExtractTokenFromInput(TokenBox.Text);
+            if (string.IsNullOrWhiteSpace(token)) { ShowToast("Paste a VK redirect URL or token first."); return; }
+            await CompleteSignInWithTokenAsync(token);
+        }
+
+        private async void DirectSignInBtn_Click(object sender, RoutedEventArgs e)
+        {
+            string user = LoginUserBox.Text != null ? LoginUserBox.Text.Trim() : "";
+            string pass = LoginPassBox.Password ?? "";
+            string cid = AppIdBox.Text != null ? AppIdBox.Text.Trim() : "4083558";
+            string sec = AppSecretBox.Password ?? "";
+
+            if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(pass))
+            {
+                ShowToast("Enter your mobile number or email and password.");
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(sec))
+            {
+                ShowToast("Opening in-app VK ID login...");
+                OpenInAppWebLogin(cid);
+                return;
+            }
+
+            BusyRing.IsActive = true;
+            try
+            {
+                VkDirectAuthResult r = await _api.DirectPasswordLoginAsync(cid, sec, user, pass, Login2FaBox.Text, _pendingCaptchaSid, LoginCaptchaBox.Text);
+                if (!string.IsNullOrWhiteSpace(r.AccessToken))
+                {
+                    await CompleteSignInWithTokenAsync(r.AccessToken);
+                    return;
+                }
+                if (r.Need2Fa)
+                {
+                    _pendingValidationSid = r.ValidationSid ?? "";
+                    Login2FaPanel.Visibility = Visibility.Visible;
+                    Login2FaHintTxt.Text = "2FA required (" + (string.IsNullOrWhiteSpace(r.ValidationType) ? "sms/app" : r.ValidationType) + "). Enter code or tap sms.";
+                    if (!string.IsNullOrWhiteSpace(r.RedirectUri) && string.IsNullOrWhiteSpace(_pendingValidationSid))
+                    {
+                        AuthWebOverlay.Visibility = Visibility.Visible;
+                        AuthWebView.Navigate(new Uri(r.RedirectUri));
+                    }
+                    else
+                    {
+                        ShowToast("Enter your 2FA code and tap sign in again.");
+                    }
+                    return;
+                }
+                if (r.NeedCaptcha)
+                {
+                    _pendingCaptchaSid = r.CaptchaSid ?? "";
+                    LoginCaptchaPanel.Visibility = Visibility.Visible;
+                    LoginCaptchaBox.Text = "";
+                    if (!string.IsNullOrWhiteSpace(r.CaptchaImg))
+                        LoginCaptchaImg.Source = new BitmapImage(new Uri(r.CaptchaImg));
+                    ShowToast("Enter the captcha and tap sign in again.");
+                    return;
+                }
+                Log("Direct login: " + r.ErrorMessage);
+                ShowToast(string.IsNullOrWhiteSpace(r.ErrorMessage) ? "Sign-in failed." : r.ErrorMessage);
+            }
+            catch (Exception ex) { Log("Direct login err: " + ex.Message); ShowToast(ex.Message); }
+            finally { BusyRing.IsActive = false; }
+        }
+
+        private async void ResendSmsBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(_pendingValidationSid)) { ShowToast("No active 2FA session."); return; }
+            bool ok = await _api.RequestSms2FaAsync(_pendingValidationSid);
+            ShowToast(ok ? "SMS code requested from VK." : "Could not request SMS.");
+        }
+
+        private void OpenInAppWebLogin(string cid)
+        {
+            AuthWebOverlay.Visibility = Visibility.Visible;
+            AuthWebView.Navigate(new Uri(_api.BuildOAuthUrl(cid)));
+        }
+
+        private async void InAppWebLoginBtn_Click(object sender, RoutedEventArgs e)
+        {
+            string cid = AppIdBox.Text != null ? AppIdBox.Text.Trim() : "4083558";
+            _storage.Settings.CustomAppId = cid;
+            await _storage.SaveAsync();
+            OpenInAppWebLogin(cid);
+        }
+
+        private void CloseAuthWeb()
+        {
+            try { AuthWebView.NavigateToString("<html><body style='background:#000'></body></html>"); } catch { }
+            AuthWebOverlay.Visibility = Visibility.Collapsed;
+        }
+
+        private void CloseAuthWebBtn_Click(object sender, RoutedEventArgs e) { CloseAuthWeb(); }
+
+        private async void AuthWebView_NavigationStarting(WebView sender, WebViewNavigationStartingEventArgs args)
+        {
+            if (args != null && args.Uri != null && args.Uri.AbsoluteUri.IndexOf("access_token=", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                string tok = VkApiService.ExtractTokenFromInput(args.Uri.AbsoluteUri);
+                if (!string.IsNullOrWhiteSpace(tok))
+                {
+                    args.Cancel = true;
+                    CloseAuthWeb();
+                    await CompleteSignInWithTokenAsync(tok);
+                }
+            }
+        }
+
+        private async void AuthWebView_NavigationCompleted(WebView sender, WebViewNavigationCompletedEventArgs args)
+        {
+            if (args != null && args.Uri != null && args.Uri.AbsoluteUri.IndexOf("access_token=", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                string tok = VkApiService.ExtractTokenFromInput(args.Uri.AbsoluteUri);
+                if (!string.IsNullOrWhiteSpace(tok))
+                {
+                    CloseAuthWeb();
+                    await CompleteSignInWithTokenAsync(tok);
+                }
+            }
         }
 
         private async void UpdateStatusBtn_Click(object sender, RoutedEventArgs e)

@@ -21,7 +21,7 @@ namespace VKMetroW10M.Services
         {
             _http = new HttpClient();
             _http.Timeout = TimeSpan.FromSeconds(25);
-            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "VKMetroW10M/0.0.2.10 (Windows 10 Mobile)");
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "VKMetroW10M/0.0.2.11 (Windows 10 Mobile)");
         }
 
         public void SetToken(string token) { _token = token != null ? token.Trim() : ""; }
@@ -33,6 +33,81 @@ namespace VKMetroW10M.Services
             return "https://oauth.vk.com/authorize?client_id=" + Uri.EscapeDataString(cid)
                 + "&display=mobile&redirect_uri=https://oauth.vk.com/blank.html"
                 + "&scope=friends,photos,video,wall,groups,messages,docs,notifications,status,offline&response_type=token&v=" + ApiVersion;
+        }
+
+        public async Task<VkDirectAuthResult> DirectPasswordLoginAsync(string appId, string appSecret, string username, string password, string twoFaCode, string captchaSid, string captchaKey)
+        {
+            VkDirectAuthResult res = new VkDirectAuthResult();
+            string cid = string.IsNullOrWhiteSpace(appId) ? "4083558" : appId.Trim();
+            List<KeyValuePair<string, string>> form = new List<KeyValuePair<string, string>>
+            {
+                new KeyValuePair<string, string>("grant_type", "password"),
+                new KeyValuePair<string, string>("client_id", cid),
+                new KeyValuePair<string, string>("username", username.Trim()),
+                new KeyValuePair<string, string>("password", password),
+                new KeyValuePair<string, string>("v", ApiVersion),
+                new KeyValuePair<string, string>("2fa_supported", "1"),
+                new KeyValuePair<string, string>("lang", "en"),
+                new KeyValuePair<string, string>("scope", "friends,photos,audio,video,wall,groups,docs,notifications,status,offline")
+            };
+            if (!string.IsNullOrWhiteSpace(appSecret)) form.Add(new KeyValuePair<string, string>("client_secret", appSecret.Trim()));
+            if (!string.IsNullOrWhiteSpace(twoFaCode)) form.Add(new KeyValuePair<string, string>("code", twoFaCode.Trim()));
+            if (!string.IsNullOrWhiteSpace(captchaSid) && !string.IsNullOrWhiteSpace(captchaKey))
+            {
+                form.Add(new KeyValuePair<string, string>("captcha_sid", captchaSid.Trim()));
+                form.Add(new KeyValuePair<string, string>("captcha_key", captchaKey.Trim()));
+            }
+
+            HttpResponseMessage resp;
+            try { resp = await _http.PostAsync("https://oauth.vk.com/token", new FormUrlEncodedContent(form)); }
+            catch { resp = await _http.PostAsync("https://oauth.vk.ru/token", new FormUrlEncodedContent(form)); }
+            string body = await resp.Content.ReadAsStringAsync();
+            JsonObject root;
+            if (!JsonObject.TryParse(body, out root))
+            {
+                res.ErrorMessage = "Unexpected response from VK auth server (" + (int)resp.StatusCode + ").";
+                return res;
+            }
+            string tok = GetStr(root, "access_token");
+            if (!string.IsNullOrWhiteSpace(tok))
+            {
+                res.AccessToken = tok;
+                res.UserId = GetLong(root, "user_id").ToString();
+                return res;
+            }
+            string err = GetStr(root, "error");
+            if (err == "need_validation")
+            {
+                res.Need2Fa = true;
+                res.ValidationSid = GetStr(root, "validation_sid");
+                res.ValidationType = GetStr(root, "validation_type");
+                res.RedirectUri = GetStr(root, "redirect_uri");
+                res.ErrorMessage = GetStr(root, "error_description");
+                return res;
+            }
+            if (err == "need_captcha")
+            {
+                res.NeedCaptcha = true;
+                res.CaptchaSid = GetStr(root, "captcha_sid");
+                res.CaptchaImg = GetStr(root, "captcha_img");
+                res.ErrorMessage = "Please enter the captcha shown below.";
+                return res;
+            }
+            string desc = GetStr(root, "error_description");
+            res.ErrorMessage = string.IsNullOrWhiteSpace(desc) ? ("VK auth error: " + err) : desc;
+            return res;
+        }
+
+        public async Task<bool> RequestSms2FaAsync(string validationSid)
+        {
+            if (string.IsNullOrWhiteSpace(validationSid)) return false;
+            try
+            {
+                string url = "https://api.vk.ru/method/auth.validatePhone?sid=" + Uri.EscapeDataString(validationSid) + "&v=" + ApiVersion + "&lang=en";
+                HttpResponseMessage resp = await _http.GetAsync(url);
+                return resp.IsSuccessStatusCode;
+            }
+            catch { return false; }
         }
 
         public static string ExtractTokenFromInput(string raw)
@@ -114,7 +189,9 @@ namespace VKMetroW10M.Services
             form.Add(new KeyValuePair<string, string>("lang", "en"));
             form.Add(new KeyValuePair<string, string>("v", ApiVersion));
 
-            HttpResponseMessage resp = await _http.PostAsync(ApiBase + method, new FormUrlEncodedContent(form));
+            HttpResponseMessage resp;
+            try { resp = await _http.PostAsync(ApiBase + method, new FormUrlEncodedContent(form)); }
+            catch { resp = await _http.PostAsync("https://api.vk.ru/method/" + method, new FormUrlEncodedContent(form)); }
             string body = await resp.Content.ReadAsStringAsync();
             JsonObject root;
             if (!JsonObject.TryParse(body, out root)) throw new Exception("Invalid JSON from VK (" + (int)resp.StatusCode + ").");

@@ -190,8 +190,48 @@
                         <TextBlock Text="ACCOUNT" FontSize="11" FontWeight="SemiBold" CharacterSpacing="140" Foreground="#0077FF" Margin="0,0,0,6" />
                         <TextBlock x:Name="AccountStatusTxt" Text="Not signed in." FontSize="15" FontWeight="Light" Foreground="#FFFFFF" Margin="0,0,0,10" TextWrapping="Wrap" />
 
-                        <Button Click="OpenVkOAuthBtn_Click" HorizontalAlignment="Stretch" Background="#0077FF" BorderThickness="0" Padding="0,12" Margin="0,0,0,10">
-                            <TextBlock Text="1. open vk sign-in in browser" FontSize="14" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                        <TextBlock Text="SIGN IN WITH PHONE / EMAIL &amp; PASSWORD" FontSize="11" FontWeight="SemiBold" CharacterSpacing="120" Foreground="#0077FF" Margin="0,2,0,6" />
+                        <TextBox x:Name="LoginUserBox" PlaceholderText="mobile number (+91...) or email" Background="#000000" Foreground="#FFFFFF" BorderBrush="#444444" BorderThickness="2" Margin="0,0,0,8" />
+                        <PasswordBox x:Name="LoginPassBox" PlaceholderText="vk password" Background="#000000" Foreground="#FFFFFF" BorderBrush="#444444" BorderThickness="2" Margin="0,0,0,8" />
+                        <PasswordBox x:Name="AppSecretBox" PlaceholderText="optional: own vk app client_secret" Background="#000000" Foreground="#FFFFFF" BorderBrush="#333333" BorderThickness="2" Margin="0,0,0,8" />
+
+                        <StackPanel x:Name="Login2FaPanel" Visibility="Collapsed" Margin="0,0,0,8">
+                            <TextBlock x:Name="Login2FaHintTxt" Text="enter 2fa code (sms / push / app)" FontSize="12" Foreground="#0077FF" TextWrapping="Wrap" Margin="0,0,0,4" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="Login2FaBox" PlaceholderText="6-digit code" Background="#000000" Foreground="#FFFFFF" BorderBrush="#0077FF" BorderThickness="2" />
+                                <Button Grid.Column="2" Click="ResendSmsBtn_Click" Background="Transparent" BorderBrush="#0077FF" BorderThickness="2" Padding="10,0" VerticalAlignment="Stretch">
+                                    <TextBlock Text="sms" FontSize="12" Foreground="#FFFFFF" />
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+
+                        <StackPanel x:Name="LoginCaptchaPanel" Visibility="Collapsed" Margin="0,0,0,8">
+                            <Image x:Name="LoginCaptchaImg" Height="64" Stretch="Uniform" HorizontalAlignment="Left" Margin="0,0,0,6" />
+                            <TextBox x:Name="LoginCaptchaBox" PlaceholderText="enter captcha text" Background="#000000" Foreground="#FFFFFF" BorderBrush="#0077FF" BorderThickness="2" />
+                        </StackPanel>
+
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0" Click="DirectSignInBtn_Click" HorizontalAlignment="Stretch" Background="#0077FF" BorderThickness="0" Padding="0,11">
+                                <TextBlock Text="sign in" FontSize="13" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                            </Button>
+                            <Button Grid.Column="2" Click="InAppWebLoginBtn_Click" HorizontalAlignment="Stretch" Background="Transparent" BorderBrush="#0077FF" BorderThickness="2" Padding="0,9">
+                                <TextBlock Text="in-app vk id" FontSize="13" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                            </Button>
+                        </Grid>
+
+                        <TextBlock Text="BACKUP: BROWSER / TOKEN SIGN-IN" FontSize="11" FontWeight="SemiBold" CharacterSpacing="120" Foreground="#888888" Margin="0,4,0,6" />
+                        <Button Click="OpenVkOAuthBtn_Click" HorizontalAlignment="Stretch" Background="Transparent" BorderBrush="#444444" BorderThickness="2" Padding="0,10" Margin="0,0,0,10">
+                            <TextBlock Text="1. open vk sign-in in browser" FontSize="13" Foreground="#FFFFFF" HorizontalAlignment="Center" />
                         </Button>
 
                         <TextBlock Text="2. paste redirect url or access_token" FontSize="12" Foreground="#888888" Margin="0,2,0,4" />
@@ -484,6 +524,25 @@
                     <TextBlock Text="&#xE8A7;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="#FFFFFF" />
                 </Button>
             </Grid>
+        </Grid>
+
+        <!-- In-App VK ID OAuth WebView Overlay (auto-captures access_token) -->
+        <Grid x:Name="AuthWebOverlay" Grid.RowSpan="3" Background="#000000" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0" Background="#0A0A0A" Padding="10,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button Click="CloseAuthWebBtn_Click" Background="Transparent" BorderThickness="0" Padding="6,4">
+                    <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="#FFFFFF" />
+                </Button>
+                <TextBlock Grid.Column="1" Text="vk id sign-in" FontSize="18" FontWeight="Light" Foreground="#FFFFFF" VerticalAlignment="Center" Margin="8,0,0,0" />
+            </Grid>
+            <WebView x:Name="AuthWebView" Grid.Row="1" NavigationStarting="AuthWebView_NavigationStarting" NavigationCompleted="AuthWebView_NavigationCompleted" />
         </Grid>
 
         <!-- Local 4-Digit PIN Lock Overlay -->

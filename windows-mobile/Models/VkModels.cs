@@ -171,4 +171,18 @@ namespace VKMetroW10M.Models
         public int Votes { get; set; }
         public double Rate { get; set; }
     }
+
+    public class VkDirectAuthResult
+    {
+        public string AccessToken { get; set; } = "";
+        public string UserId { get; set; } = "";
+        public bool Need2Fa { get; set; }
+        public string ValidationSid { get; set; } = "";
+        public string ValidationType { get; set; } = "";
+        public string RedirectUri { get; set; } = "";
+        public bool NeedCaptcha { get; set; }
+        public string CaptchaSid { get; set; } = "";
+        public string CaptchaImg { get; set; } = "";
+        public string ErrorMessage { get; set; } = "";
+    }
 }
