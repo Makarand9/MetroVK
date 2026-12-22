@@ -61,13 +61,13 @@ namespace VKMetroW10M
                 _api.SetToken(_storage.Settings.AccessToken);
                 HeaderUserTxt.Text = _storage.Settings.UserName ?? "";
                 AccountStatusTxt.Text = "Signed in as " + (_storage.Settings.UserName ?? "VK User");
-                Log("VK Metro v0.0.2.0 ready.");
+                Log("VK Metro v0.0.2.3 ready.");
                 await LoadActivePivotAsync();
                 try { await _api.SetOnlineAsync(); } catch { }
             }
             else
             {
-                Log("VK Metro v0.0.2.0 ready. Sign in on settings.");
+                Log("VK Metro v0.0.2.3 ready. Sign in on settings.");
                 MainPivot.SelectedIndex = 10;
             }
         }
@@ -179,11 +179,31 @@ namespace VKMetroW10M
             try
             {
                 if (!append) { _feedNextFrom = ""; FeedHost.Children.Clear(); }
-                Tuple<List<VkPost>, string> res = await _api.GetNewsfeedAsync(_feedNextFrom, 20);
-                _feedNextFrom = res.Item2;
-                foreach (VkPost p in res.Item1) FeedHost.Children.Add(BuildPostBlock(p));
-                LoadMoreFeedBtn.Visibility = string.IsNullOrWhiteSpace(_feedNextFrom) ? Visibility.Collapsed : Visibility.Visible;
-                Log("Loaded " + res.Item1.Count + " feed posts.");
+                try
+                {
+                    Tuple<List<VkPost>, string> res = await _api.GetNewsfeedAsync(_feedNextFrom, 20);
+                    _feedNextFrom = res.Item2;
+                    foreach (VkPost p in res.Item1) FeedHost.Children.Add(BuildPostBlock(p));
+                    LoadMoreFeedBtn.Visibility = string.IsNullOrWhiteSpace(_feedNextFrom) ? Visibility.Collapsed : Visibility.Visible;
+                    Log("Loaded " + res.Item1.Count + " feed posts.");
+                }
+                catch (Exception feedEx)
+                {
+                    if (!append && feedEx.Message != null && (feedEx.Message.Contains("error 15") || feedEx.Message.Contains("Access denied")))
+                    {
+                        Log("newsfeed.get blocked (error 15); loading wall.get fallback...");
+                        _feedNextFrom = "";
+                        List<VkPost> wallPosts = await _api.GetAggregatedWallFeedAsync(6, 4);
+                        foreach (VkPost p in wallPosts) FeedHost.Children.Add(BuildPostBlock(p));
+                        LoadMoreFeedBtn.Visibility = Visibility.Collapsed;
+                        Log("Feed fallback: loaded " + wallPosts.Count + " posts from communities & friends.");
+                        if (wallPosts.Count == 0) ShowToast("No wall posts returned.");
+                    }
+                    else
+                    {
+                        throw;
+                    }
+                }
             }
             catch (Exception ex) { Log("Feed err: " + ex.Message); ShowToast(ex.Message); }
             finally { BusyRing.IsActive = false; }
@@ -216,25 +236,37 @@ namespace VKMetroW10M
 
             StackPanel bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 10) };
 
-            TextBlock likeTxt = new TextBlock { Text = (p.UserLiked ? "\uEB52 " : "\uEB51 ") + p.LikesCount, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 13, Foreground = p.UserLiked ? RedBrush : SubBrush };
-            Button likeBtn = new Button { Content = likeTxt, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0, 4, 16, 4) };
+            TextBlock likeIcon = new TextBlock { Text = p.UserLiked ? "\uEB52" : "\uEB51", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 13, Foreground = p.UserLiked ? RedBrush : SubBrush, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center };
+            TextBlock likeCountTxt = new TextBlock { Text = p.LikesCount.ToString(), FontSize = 13, Foreground = p.UserLiked ? RedBrush : SubBrush, VerticalAlignment = VerticalAlignment.Center };
+            StackPanel likeSp = new StackPanel { Orientation = Orientation.Horizontal };
+            likeSp.Children.Add(likeIcon);
+            likeSp.Children.Add(likeCountTxt);
+            Button likeBtn = new Button { Content = likeSp, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0, 4, 16, 4) };
             likeBtn.Click += async (s, ev) =>
             {
                 try
                 {
                     await _api.ToggleLikeAsync(p);
-                    likeTxt.Text = (p.UserLiked ? "\uEB52 " : "\uEB51 ") + p.LikesCount;
-                    likeTxt.Foreground = p.UserLiked ? RedBrush : SubBrush;
+                    likeIcon.Text = p.UserLiked ? "\uEB52" : "\uEB51";
+                    likeIcon.Foreground = p.UserLiked ? RedBrush : SubBrush;
+                    likeCountTxt.Text = p.LikesCount.ToString();
+                    likeCountTxt.Foreground = p.UserLiked ? RedBrush : SubBrush;
                 }
                 catch (Exception ex) { ShowToast(ex.Message); }
             };
             bar.Children.Add(likeBtn);
 
-            Button cmtBtn = new Button { Content = new TextBlock { Text = "\uE8BD " + p.CommentsCount, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 13, Foreground = SubBrush }, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0, 4, 16, 4) };
+            StackPanel cmtSp = new StackPanel { Orientation = Orientation.Horizontal };
+            cmtSp.Children.Add(new TextBlock { Text = "\uE8BD", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 13, Foreground = SubBrush, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
+            cmtSp.Children.Add(new TextBlock { Text = p.CommentsCount.ToString(), FontSize = 13, Foreground = SubBrush, VerticalAlignment = VerticalAlignment.Center });
+            Button cmtBtn = new Button { Content = cmtSp, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0, 4, 16, 4) };
             cmtBtn.Click += async (s, ev) => await OpenCommentsOverlayAsync(p);
             bar.Children.Add(cmtBtn);
 
-            Button repBtn = new Button { Content = new TextBlock { Text = "\uE8EB " + p.RepostsCount, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 13, Foreground = SubBrush }, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0, 4, 16, 4) };
+            StackPanel repSp = new StackPanel { Orientation = Orientation.Horizontal };
+            repSp.Children.Add(new TextBlock { Text = "\uE8EB", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 13, Foreground = SubBrush, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
+            repSp.Children.Add(new TextBlock { Text = p.RepostsCount.ToString(), FontSize = 13, Foreground = SubBrush, VerticalAlignment = VerticalAlignment.Center });
+            Button repBtn = new Button { Content = repSp, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0, 4, 16, 4) };
             repBtn.Click += async (s, ev) =>
             {
                 try { int rc = await _api.RepostAsync(p, ""); ShowToast("Reposted (" + rc + ")"); }

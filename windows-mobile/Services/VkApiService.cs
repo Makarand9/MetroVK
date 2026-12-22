@@ -18,7 +18,7 @@ namespace VKMetroW10M.Services
         {
             _http = new HttpClient();
             _http.Timeout = TimeSpan.FromSeconds(25);
-            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "VKMetroW10M/0.0.2.0 (Windows 10 Mobile)");
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "VKMetroW10M/0.0.2.3 (Windows 10 Mobile)");
         }
 
         public void SetToken(string token) { _token = token != null ? token.Trim() : ""; }
@@ -123,6 +123,48 @@ namespace VKMetroW10M.Services
                 }
             }
             return Tuple.Create(posts, GetStr(obj, "next_from"));
+        }
+
+        public async Task<List<VkPost>> GetAggregatedWallFeedAsync(int maxGroups, int postsPerSource)
+        {
+            List<VkPost> combined = new List<VkPost>();
+            List<VkGroup> groups = new List<VkGroup>();
+            try { groups = await GetGroupsAsync("", maxGroups); }
+            catch { }
+
+            int fetched = 0;
+            foreach (VkGroup g in groups)
+            {
+                if (fetched >= maxGroups) break;
+                try
+                {
+                    await Task.Delay(350);
+                    List<VkPost> gp = await GetWallAsync(-g.Id, postsPerSource);
+                    combined.AddRange(gp);
+                }
+                catch { }
+                fetched++;
+            }
+
+            try
+            {
+                await Task.Delay(350);
+                List<VkUser> friends = await GetFriendsAsync(4);
+                foreach (VkUser f in friends)
+                {
+                    try
+                    {
+                        await Task.Delay(350);
+                        List<VkPost> fp = await GetWallAsync(f.Id, 2);
+                        combined.AddRange(fp);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+
+            combined.Sort((a, b) => b.DateUnix.CompareTo(a.DateUnix));
+            return combined;
         }
 
         public async Task<List<VkPost>> GetWallAsync(long ownerId, int count)
