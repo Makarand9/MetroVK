@@ -13,6 +13,7 @@ using Windows.Storage.Pickers;
 using Windows.System;
 using Windows.UI;
 using Windows.UI.Core;
+using Windows.UI.StartScreen;
 using Windows.UI.Text;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -35,6 +36,8 @@ namespace VKMetroW10M
         private string _activeVideoFallbackUrl = "";
         private string _friendsMode = "all";
         private string _feedMode = "all";
+        private string _videoFilterMode = "all";
+        private VkGroup _activeWallGroup = null;
         private List<VkUser> _cachedFriends = new List<VkUser>();
 
         private static readonly SolidColorBrush AccentBrush = new SolidColorBrush(Color.FromArgb(255, 0, 119, 255));
@@ -56,6 +59,15 @@ namespace VKMetroW10M
             ApplyPhoneStatusBar();
             await _storage.LoadAsync();
             ApplyTheme(_storage.Settings.LightTheme);
+            RefreshPrivacyButtons();
+            MutedKeywordsBox.Text = _storage.Settings.MutedKeywords ?? "";
+            PinSetBox.Text = _storage.Settings.PinCode ?? "";
+            RenderSavedAccounts();
+            if (!string.IsNullOrWhiteSpace(_storage.Settings.PinCode))
+            {
+                PinUnlockBox.Password = "";
+                PinOverlay.Visibility = Visibility.Visible;
+            }
             AppIdBox.Text = string.IsNullOrWhiteSpace(_storage.Settings.CustomAppId) ? "4083558" : _storage.Settings.CustomAppId;
             StatusTextBox.Text = _storage.Settings.UserStatus ?? "";
             if (!string.IsNullOrWhiteSpace(_storage.Settings.AccessToken))
@@ -63,13 +75,16 @@ namespace VKMetroW10M
                 _api.SetToken(_storage.Settings.AccessToken);
                 HeaderUserTxt.Text = _storage.Settings.UserName ?? "";
                 AccountStatusTxt.Text = "Signed in as " + (_storage.Settings.UserName ?? "VK User");
-                Log("VK Metro v0.0.2.7 ready.");
+                Log("VK Metro v0.0.2.8 ready.");
                 await LoadActivePivotAsync();
-                try { await _api.SetOnlineAsync(); } catch { }
+                if (!_storage.Settings.InvisibleMode)
+                {
+                    try { await _api.SetOnlineAsync(); } catch { }
+                }
             }
             else
             {
-                Log("VK Metro v0.0.2.7 ready. Sign in on settings.");
+                Log("VK Metro v0.0.2.8 ready. Sign in on settings.");
                 MainPivot.SelectedIndex = 10;
             }
         }
@@ -188,7 +203,7 @@ namespace VKMetroW10M
                 {
                     Tuple<List<VkPost>, string> res = await _api.GetNewsfeedByModeAsync(_feedMode, _feedNextFrom, 20);
                     _feedNextFrom = res.Item2;
-                    foreach (VkPost p in res.Item1) FeedHost.Children.Add(BuildPostBlock(p));
+                    foreach (VkPost p in res.Item1) { if (!ShouldFilterPost(p)) FeedHost.Children.Add(BuildPostBlock(p)); }
                     LoadMoreFeedBtn.Visibility = string.IsNullOrWhiteSpace(_feedNextFrom) ? Visibility.Collapsed : Visibility.Visible;
                     Log("Loaded " + res.Item1.Count + " feed posts.");
                 }
@@ -199,7 +214,7 @@ namespace VKMetroW10M
                         Log("newsfeed.get blocked (error 15); loading wall.get fallback...");
                         _feedNextFrom = "";
                         List<VkPost> wallPosts = await _api.GetAggregatedWallFeedAsync(6, 4);
-                        foreach (VkPost p in wallPosts) FeedHost.Children.Add(BuildPostBlock(p));
+                        foreach (VkPost p in wallPosts) { if (!ShouldFilterPost(p)) FeedHost.Children.Add(BuildPostBlock(p)); }
                         LoadMoreFeedBtn.Visibility = Visibility.Collapsed;
                         Log("Feed fallback: loaded " + wallPosts.Count + " posts from communities & friends.");
                         if (wallPosts.Count == 0) ShowToast("No wall posts returned.");
@@ -221,7 +236,7 @@ namespace VKMetroW10M
             Grid hdrGrid = new Grid { Margin = new Thickness(0, 0, 0, 6) };
             hdrGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             hdrGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            UIElement av = BuildAvatar(p.AuthorPhoto, 38);
+            Border av = BuildAvatar(p.AuthorPhoto, 38);
             Grid.SetColumn(av, 0);
             hdrGrid.Children.Add(av);
             StackPanel hdrTxtSp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -236,12 +251,75 @@ namespace VKMetroW10M
             if (!string.IsNullOrWhiteSpace(p.Text))
             {
                 string cleanBody = VkApiService.CleanVkMarkup(p.Text);
-                bodyTxt = new TextBlock { Text = cleanBody, FontSize = 14, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+                bodyTxt = new TextBlock { Text = cleanBody, FontSize = 14, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
                 sp.Children.Add(bodyTxt);
                 if (VkApiService.HasCyrillic(cleanBody))
                 {
-                    AutoTranslateBlockAsync(bodyTxt, cleanBody);
+                    Button langPill = new Button { Background = new SolidColorBrush(Colors.Transparent), BorderBrush = LineBrush, BorderThickness = new Thickness(1), Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed, Content = new TextBlock { Text = "show original", FontSize = 10, Foreground = SubBrush } };
+                    sp.Children.Add(langPill);
+                    AutoTranslateWithToggleAsync(bodyTxt, langPill, cleanBody);
                 }
+            }
+            if (!string.IsNullOrWhiteSpace(p.RepostText) || !string.IsNullOrWhiteSpace(p.RepostPhotoUrl))
+            {
+                Border qBorder = new Border { BorderBrush = AccentBrush, BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(10, 4, 0, 4), Margin = new Thickness(0, 2, 0, 8) };
+                StackPanel qSp = new StackPanel();
+                qSp.Children.Add(new TextBlock { Text = "reposted from " + VkApiService.CleanVkMarkup(p.RepostAuthorName), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 0, 0, 3) });
+                if (!string.IsNullOrWhiteSpace(p.RepostText))
+                {
+                    string qClean = VkApiService.CleanVkMarkup(p.RepostText);
+                    TextBlock qTxt = new TextBlock { Text = qClean, FontSize = 13, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
+                    qSp.Children.Add(qTxt);
+                    if (VkApiService.HasCyrillic(qClean)) AutoTranslateBlockAsync(qTxt, qClean);
+                }
+                if (!string.IsNullOrWhiteSpace(p.RepostPhotoUrl))
+                {
+                    string rpu = p.RepostPhotoUrl;
+                    Button rImgBtn = new Button { Content = new Image { Source = new BitmapImage(new Uri(rpu)), Stretch = Stretch.Uniform, MaxHeight = 220 }, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0) };
+                    rImgBtn.Click += (s, ev) => OpenPhotoViewer(rpu);
+                    qSp.Children.Add(rImgBtn);
+                }
+                qBorder.Child = qSp;
+                sp.Children.Add(qBorder);
+            }
+            if (p.Poll != null && p.Poll.Answers.Count > 0)
+            {
+                VkPoll poll = p.Poll;
+                Border pollCard = new Border { BorderBrush = LineBrush, BorderThickness = new Thickness(1), Padding = new Thickness(10), Margin = new Thickness(0, 2, 0, 10) };
+                StackPanel pollSp = new StackPanel();
+                TextBlock qHdr = new TextBlock { Text = "POLL: " + VkApiService.CleanVkMarkup(poll.Question), FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
+                pollSp.Children.Add(qHdr);
+                if (VkApiService.HasCyrillic(poll.Question)) AutoTranslateBlockAsync(qHdr, "POLL: " + VkApiService.CleanVkMarkup(poll.Question));
+                foreach (VkPollAnswer ans in poll.Answers)
+                {
+                    VkPollAnswer localAns = ans;
+                    bool picked = poll.SelectedAnswerId == localAns.Id;
+                    Button ansBtn = new Button
+                    {
+                        HorizontalAlignment = HorizontalAlignment.Stretch,
+                        HorizontalContentAlignment = HorizontalAlignment.Left,
+                        Background = picked ? AccentBrush : new SolidColorBrush(Colors.Transparent),
+                        BorderBrush = picked ? AccentBrush : LineBrush,
+                        BorderThickness = new Thickness(1),
+                        Padding = new Thickness(10, 6, 10, 6),
+                        Margin = new Thickness(0, 0, 0, 5),
+                        Content = new TextBlock { Text = localAns.Text + "  (" + Math.Round(localAns.Rate) + "% • " + localAns.Votes + ")", FontSize = 12, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap }
+                    };
+                    ansBtn.Click += async (s, ev) =>
+                    {
+                        try
+                        {
+                            await _api.VotePollAsync(poll.OwnerId, poll.PollId, localAns.Id);
+                            poll.SelectedAnswerId = localAns.Id;
+                            ansBtn.Background = AccentBrush;
+                            ShowToast("Vote recorded");
+                        }
+                        catch (Exception ex) { ShowToast(ex.Message); }
+                    };
+                    pollSp.Children.Add(ansBtn);
+                }
+                pollCard.Child = pollSp;
+                sp.Children.Add(pollCard);
             }
             if (VkApiService.HasCyrillic(cleanAuthor))
             {
@@ -357,6 +435,16 @@ namespace VKMetroW10M
             };
             bar.Children.Add(favBtn);
 
+            Button linkBtn = new Button { Content = new TextBlock { Text = "\uE71B", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 12, Foreground = SubBrush }, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(4, 4, 12, 4) };
+            linkBtn.Click += (s, ev) =>
+            {
+                DataPackage dp = new DataPackage();
+                dp.SetText("https://vk.com/wall" + p.OwnerId + "_" + p.PostId);
+                Clipboard.SetContent(dp);
+                ShowToast("Post link copied");
+            };
+            bar.Children.Add(linkBtn);
+
             Button hideBtn = new Button { Content = new TextBlock { Text = "\uE711", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 12, Foreground = SubBrush }, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(4, 4, 8, 4) };
             hideBtn.Click += async (s, ev) =>
             {
@@ -416,7 +504,7 @@ namespace VKMetroW10M
             catch (Exception ex) { ShowToast(ex.Message); }
         }
 
-        private void CloseDetailBtn_Click(object sender, RoutedEventArgs e) { DetailOverlay.Visibility = Visibility.Collapsed; }
+        private void CloseDetailBtn_Click(object sender, RoutedEventArgs e) { DetailOverlay.Visibility = Visibility.Collapsed; PinCommunityBtn.Visibility = Visibility.Collapsed; _activeWallGroup = null; }
 
         private async void LoadMoreFeedBtn_Click(object sender, RoutedEventArgs e) { await LoadFeedAsync(true); }
 
@@ -594,7 +682,7 @@ namespace VKMetroW10M
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            UIElement uAv = BuildAvatar(u.PhotoUrl, 38);
+            Border uAv = BuildAvatar(u.PhotoUrl, 38);
             Grid.SetColumn(uAv, 0);
             g.Children.Add(uAv);
 
@@ -640,7 +728,7 @@ namespace VKMetroW10M
                     catch { }
                 }
                 VideosHost.Children.Clear();
-                List<VkVideo> vids = (string.IsNullOrWhiteSpace(query) && albumId != 0) ? await _api.GetVideosByAlbumAsync(albumId, 25) : await _api.GetVideosAsync(query, 25);
+                List<VkVideo> vids = (string.IsNullOrWhiteSpace(query) && albumId != 0) ? await _api.GetVideosByAlbumAsync(albumId, 25) : await _api.GetVideosAsync(query, 25, _videoFilterMode);
                 foreach (VkVideo v in vids)
                 {
                     StackPanel sp = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
@@ -650,7 +738,17 @@ namespace VKMetroW10M
                     }
                     sp.Children.Add(new TextBlock { Text = v.Title, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap });
                     TimeSpan ts = TimeSpan.FromSeconds(v.DurationSec);
-                    sp.Children.Add(new TextBlock { Text = ts.ToString(@"m\:ss") + "  •  " + v.Views + " views", FontSize = 12, Foreground = SubBrush, Margin = new Thickness(0, 2, 0, 0) });
+                    Grid vMeta = new Grid { Margin = new Thickness(0, 2, 0, 0) };
+                    vMeta.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    vMeta.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    TextBlock vStats = new TextBlock { Text = ts.ToString(@"m\:ss") + "  •  " + v.Views + " views", FontSize = 12, Foreground = SubBrush, VerticalAlignment = VerticalAlignment.Center };
+                    Grid.SetColumn(vStats, 0);
+                    vMeta.Children.Add(vStats);
+                    Button saveVidBtn = new Button { Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(1), Padding = new Thickness(8, 2, 8, 2), Content = new TextBlock { Text = "+ save", FontSize = 11, Foreground = AccentBrush } };
+                    saveVidBtn.Click += async (s, ev) => { try { await _api.AddVideoToMyVideosAsync(v.OwnerId, v.VideoId); ShowToast("Saved to your videos"); } catch (Exception ex) { ShowToast(ex.Message); } };
+                    Grid.SetColumn(saveVidBtn, 1);
+                    vMeta.Children.Add(saveVidBtn);
+                    sp.Children.Add(vMeta);
 
                     Button btn = new Button { Content = sp, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0) };
                     btn.Click += async (s, ev) => await OpenVideoAsync(v);
@@ -706,7 +804,7 @@ namespace VKMetroW10M
                 VideoWebPlayer.Navigate(new Uri(_activeVideoFallbackUrl));
                 VideoOverlay.Visibility = Visibility.Visible;
             }
-            return Task.CompletedTask;
+            return Task.FromResult(0);
         }
 
         private void CloseVideo()
@@ -818,7 +916,7 @@ namespace VKMetroW10M
                     Grid gInner = new Grid();
                     gInner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                     gInner.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                    UIElement gAv = BuildAvatar(g.PhotoUrl, 40);
+                    Border gAv = BuildAvatar(g.PhotoUrl, 40);
                     Grid.SetColumn(gAv, 0);
                     gInner.Children.Add(gAv);
                     StackPanel sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -856,15 +954,45 @@ namespace VKMetroW10M
 
         private async Task OpenGroupWallAsync(VkGroup g)
         {
+            _activeWallGroup = g;
             DetailTitleTxt.Text = g.Name;
+            PinCommunityBtn.Visibility = Visibility.Visible;
             DetailHost.Children.Clear();
             CommentInputBar.Visibility = Visibility.Collapsed;
             DetailOverlay.Visibility = Visibility.Visible;
             BusyRing.IsActive = true;
             try
             {
+                Grid wsBar = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+                wsBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                wsBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+                wsBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                TextBox wsBox = new TextBox { PlaceholderText = "search posts in " + g.Name + "...", Background = new SolidColorBrush(Colors.Black), Foreground = WhiteBrush, BorderBrush = LineBrush, BorderThickness = new Thickness(2) };
+                Grid.SetColumn(wsBox, 0);
+                wsBar.Children.Add(wsBox);
+                Button wsBtn = new Button { Background = AccentBrush, BorderThickness = new Thickness(0), Padding = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Stretch, Content = new TextBlock { Text = "\uE721", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 14, Foreground = new SolidColorBrush(Colors.White) } };
+                Grid.SetColumn(wsBtn, 2);
+                wsBar.Children.Add(wsBtn);
+                StackPanel wallPostsHost = new StackPanel();
+                wsBtn.Click += async (s, ev) =>
+                {
+                    string q = wsBox.Text != null ? wsBox.Text.Trim() : "";
+                    BusyRing.IsActive = true;
+                    try
+                    {
+                        wallPostsHost.Children.Clear();
+                        List<VkPost> found = string.IsNullOrWhiteSpace(q) ? await _api.GetWallAsync(-g.Id, 20) : await _api.SearchWallAsync(-g.Id, q, 20);
+                        if (found.Count == 0) wallPostsHost.Children.Add(new TextBlock { Text = "No matching posts.", FontSize = 14, Foreground = SubBrush });
+                        foreach (VkPost p in found) wallPostsHost.Children.Add(BuildPostBlock(p));
+                    }
+                    catch (Exception ex) { ShowToast(ex.Message); }
+                    finally { BusyRing.IsActive = false; }
+                };
+                DetailHost.Children.Add(wsBar);
+                DetailHost.Children.Add(wallPostsHost);
+
                 List<VkPost> posts = await _api.GetWallAsync(-g.Id, 20);
-                foreach (VkPost p in posts) DetailHost.Children.Add(BuildPostBlock(p));
+                foreach (VkPost p in posts) wallPostsHost.Children.Add(BuildPostBlock(p));
             }
             catch (Exception ex) { ShowToast(ex.Message); }
             finally { BusyRing.IsActive = false; }
@@ -1113,7 +1241,11 @@ namespace VKMetroW10M
                 _storage.Settings.UserName = me.Name;
                 _storage.Settings.UserStatus = me.Status ?? "";
                 _storage.Settings.CustomAppId = AppIdBox.Text != null ? AppIdBox.Text.Trim() : "4083558";
+                if (_storage.Settings.SavedAccounts == null) _storage.Settings.SavedAccounts = new List<VkSavedAccount>();
+                _storage.Settings.SavedAccounts.RemoveAll(a => a.UserId == me.Id.ToString());
+                _storage.Settings.SavedAccounts.Insert(0, new VkSavedAccount { UserId = me.Id.ToString(), UserName = me.Name, AccessToken = token, AppId = _storage.Settings.CustomAppId });
                 await _storage.SaveAsync();
+                RenderSavedAccounts();
                 TokenBox.Text = "";
                 StatusTextBox.Text = me.Status ?? "";
                 HeaderUserTxt.Text = me.Name;
@@ -1155,7 +1287,7 @@ namespace VKMetroW10M
             ShowToast("Signed out.");
         }
 
-        private UIElement BuildAvatar(string url, double size)
+        private Border BuildAvatar(string url, double size)
         {
             Border b = new Border
             {
@@ -1197,7 +1329,7 @@ namespace VKMetroW10M
                 Grid hdr = new Grid { Margin = new Thickness(0, 0, 0, 14) };
                 hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                UIElement av = BuildAvatar(me.PhotoUrl, 72);
+                Border av = BuildAvatar(me.PhotoUrl, 72);
                 Grid.SetColumn(av, 0);
                 hdr.Children.Add(av);
                 StackPanel info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -1250,6 +1382,189 @@ namespace VKMetroW10M
 
             ThemeDarkBtn.Background = !light ? AccentBrush : new SolidColorBrush(Colors.Transparent);
             ThemeLightBtn.Background = light ? AccentBrush : new SolidColorBrush(Colors.Transparent);
+        }
+
+        private bool ShouldFilterPost(VkPost p)
+        {
+            if (p == null) return true;
+            if (_storage.Settings.BlockAds && p.MarkedAsAds) return true;
+            if (!string.IsNullOrWhiteSpace(_storage.Settings.MutedKeywords))
+            {
+                string hay = ((p.Text ?? "") + " " + (p.AuthorName ?? "") + " " + (p.RepostText ?? "")).ToLowerInvariant();
+                string[] parts = _storage.Settings.MutedKeywords.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+                foreach (string raw in parts)
+                {
+                    string kw = raw.Trim().ToLowerInvariant();
+                    if (!string.IsNullOrEmpty(kw) && hay.Contains(kw)) return true;
+                }
+            }
+            return false;
+        }
+
+        private async void AutoTranslateWithToggleAsync(TextBlock target, Button toggleBtn, string originalText)
+        {
+            try
+            {
+                string en = await _api.TranslateToEnglishAsync(originalText);
+                if (!string.IsNullOrWhiteSpace(en) && en != originalText)
+                {
+                    target.Text = en;
+                    bool showingEn = true;
+                    toggleBtn.Visibility = Visibility.Visible;
+                    toggleBtn.Click += (s, ev) =>
+                    {
+                        showingEn = !showingEn;
+                        target.Text = showingEn ? en : originalText;
+                        ((TextBlock)toggleBtn.Content).Text = showingEn ? "show original" : "show english";
+                    };
+                }
+            }
+            catch { }
+        }
+
+        private async void VideoFilter_Click(object sender, RoutedEventArgs e)
+        {
+            Button b = sender as Button;
+            _videoFilterMode = b != null && b.Tag != null ? b.Tag.ToString() : "all";
+            VidFilterAllBtn.Background = _videoFilterMode == "all" ? AccentBrush : new SolidColorBrush(Colors.Transparent);
+            VidFilterHdBtn.Background = _videoFilterMode == "hd" ? AccentBrush : new SolidColorBrush(Colors.Transparent);
+            VidFilterShortBtn.Background = _videoFilterMode == "short" ? AccentBrush : new SolidColorBrush(Colors.Transparent);
+            VidFilterLongBtn.Background = _videoFilterMode == "long" ? AccentBrush : new SolidColorBrush(Colors.Transparent);
+            await LoadVideosAsync(VideoSearchBox.Text);
+        }
+
+        private async void PinCommunityBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (_activeWallGroup == null) return;
+            try
+            {
+                string tileId = "vk_group_" + _activeWallGroup.Id;
+                SecondaryTile tile = new SecondaryTile(
+                    tileId,
+                    _activeWallGroup.Name,
+                    "group=" + _activeWallGroup.Id,
+                    new Uri("ms-appx:///Assets/Square150x150Logo.png"),
+                    TileSize.Square150x150);
+                tile.VisualElements.ShowNameOnSquare150x150Logo = true;
+                bool ok = await tile.RequestCreateAsync();
+                if (ok) ShowToast("Pinned " + _activeWallGroup.Name + " to Start");
+            }
+            catch (Exception ex) { ShowToast(ex.Message); }
+        }
+
+        private void RefreshPrivacyButtons()
+        {
+            InvisibleToggleTxt.Text = _storage.Settings.InvisibleMode ? "invisible: on" : "invisible: off";
+            InvisibleToggleBtn.Background = _storage.Settings.InvisibleMode ? AccentBrush : new SolidColorBrush(Colors.Transparent);
+            AdBlockToggleTxt.Text = _storage.Settings.BlockAds ? "block ads: on" : "block ads: off";
+            AdBlockToggleBtn.Background = _storage.Settings.BlockAds ? AccentBrush : new SolidColorBrush(Colors.Transparent);
+        }
+
+        private async void InvisibleToggleBtn_Click(object sender, RoutedEventArgs e)
+        {
+            _storage.Settings.InvisibleMode = !_storage.Settings.InvisibleMode;
+            await _storage.SaveAsync();
+            RefreshPrivacyButtons();
+            ShowToast(_storage.Settings.InvisibleMode ? "Invisible mode ON (stay offline)" : "Invisible mode OFF");
+        }
+
+        private async void AdBlockToggleBtn_Click(object sender, RoutedEventArgs e)
+        {
+            _storage.Settings.BlockAds = !_storage.Settings.BlockAds;
+            await _storage.SaveAsync();
+            RefreshPrivacyButtons();
+            ShowToast(_storage.Settings.BlockAds ? "Sponsored posts hidden" : "Sponsored posts shown");
+        }
+
+        private async void SaveMutedKeywordsBtn_Click(object sender, RoutedEventArgs e)
+        {
+            _storage.Settings.MutedKeywords = MutedKeywordsBox.Text != null ? MutedKeywordsBox.Text.Trim() : "";
+            await _storage.SaveAsync();
+            ShowToast("Mute keywords saved");
+        }
+
+        private async void SavePinBtn_Click(object sender, RoutedEventArgs e)
+        {
+            string pin = PinSetBox.Text != null ? PinSetBox.Text.Trim() : "";
+            if (!string.IsNullOrEmpty(pin) && pin.Length != 4)
+            {
+                ShowToast("PIN must be 4 digits or empty to disable.");
+                return;
+            }
+            _storage.Settings.PinCode = pin;
+            await _storage.SaveAsync();
+            ShowToast(string.IsNullOrEmpty(pin) ? "PIN lock disabled" : "4-digit PIN lock saved");
+        }
+
+        private void UnlockPinBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (PinUnlockBox.Password == (_storage.Settings.PinCode ?? ""))
+            {
+                PinOverlay.Visibility = Visibility.Collapsed;
+                PinUnlockBox.Password = "";
+            }
+            else
+            {
+                PinUnlockBox.Password = "";
+                ShowToast("Wrong PIN");
+            }
+        }
+
+        private void RenderSavedAccounts()
+        {
+            SavedAccountsHost.Children.Clear();
+            if (_storage.Settings.SavedAccounts == null || _storage.Settings.SavedAccounts.Count == 0)
+            {
+                SavedAccountsHost.Children.Add(new TextBlock { Text = "No saved accounts yet.", FontSize = 12, Foreground = SubBrush });
+                return;
+            }
+            foreach (VkSavedAccount acc in _storage.Settings.SavedAccounts)
+            {
+                VkSavedAccount localAcc = acc;
+                Grid row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                bool isCurrent = localAcc.UserId == _storage.Settings.UserId;
+                Button swBtn = new Button
+                {
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Left,
+                    Background = isCurrent ? AccentBrush : new SolidColorBrush(Colors.Transparent),
+                    BorderBrush = isCurrent ? AccentBrush : LineBrush,
+                    BorderThickness = new Thickness(1),
+                    Padding = new Thickness(10, 6, 10, 6),
+                    Content = new TextBlock { Text = localAcc.UserName + (isCurrent ? " (active)" : ""), FontSize = 13, Foreground = WhiteBrush }
+                };
+                swBtn.Click += async (s, ev) =>
+                {
+                    _storage.Settings.AccessToken = localAcc.AccessToken;
+                    _storage.Settings.UserId = localAcc.UserId;
+                    _storage.Settings.UserName = localAcc.UserName;
+                    _storage.Settings.CustomAppId = localAcc.AppId;
+                    await _storage.SaveAsync();
+                    _api.SetToken(localAcc.AccessToken);
+                    HeaderUserTxt.Text = localAcc.UserName;
+                    AccountStatusTxt.Text = "Signed in as " + localAcc.UserName;
+                    AppIdBox.Text = localAcc.AppId;
+                    RenderSavedAccounts();
+                    ShowToast("Switched to " + localAcc.UserName);
+                    MainPivot.SelectedIndex = 0;
+                    await LoadFeedAsync(false);
+                };
+                Grid.SetColumn(swBtn, 0);
+                row.Children.Add(swBtn);
+
+                Button delBtn = new Button { Background = new SolidColorBrush(Colors.Transparent), BorderBrush = RedBrush, BorderThickness = new Thickness(1), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(6, 0, 0, 0), Content = new TextBlock { Text = "x", FontSize = 12, Foreground = RedBrush } };
+                delBtn.Click += async (s, ev) =>
+                {
+                    _storage.Settings.SavedAccounts.RemoveAll(a => a.UserId == localAcc.UserId);
+                    await _storage.SaveAsync();
+                    RenderSavedAccounts();
+                };
+                Grid.SetColumn(delBtn, 1);
+                row.Children.Add(delBtn);
+                SavedAccountsHost.Children.Add(row);
+            }
         }
 
         private void CopyConsoleBtn_Click(object sender, RoutedEventArgs e)

@@ -21,7 +21,7 @@ namespace VKMetroW10M.Services
         {
             _http = new HttpClient();
             _http.Timeout = TimeSpan.FromSeconds(25);
-            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "VKMetroW10M/0.0.2.7 (Windows 10 Mobile)");
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "VKMetroW10M/0.0.2.8 (Windows 10 Mobile)");
         }
 
         public void SetToken(string token) { _token = token != null ? token.Trim() : ""; }
@@ -530,11 +530,17 @@ namespace VKMetroW10M.Services
             await CallAsync("friends.delete", new Dictionary<string, string> { { "user_id", userId.ToString() } });
         }
 
-        public async Task<List<VkVideo>> GetVideosAsync(string query, int count)
+        public async Task<List<VkVideo>> GetVideosAsync(string query, int count, string filterMode = "all")
         {
             string method = string.IsNullOrWhiteSpace(query) ? "video.get" : "video.search";
             Dictionary<string, string> args = new Dictionary<string, string> { { "count", count.ToString() } };
-            if (!string.IsNullOrWhiteSpace(query)) args["q"] = query;
+            if (!string.IsNullOrWhiteSpace(query))
+            {
+                args["q"] = query;
+                if (filterMode == "hd") args["hd"] = "1";
+                else if (filterMode == "short") args["filters"] = "short";
+                else if (filterMode == "long") args["filters"] = "long";
+            }
             IJsonValue val = await CallAsync(method, args);
             JsonObject obj = val.GetObject();
             List<VkVideo> list = new List<VkVideo>();
@@ -668,6 +674,47 @@ namespace VKMetroW10M.Services
                 return v;
             }
             return null;
+        }
+
+        public async Task VotePollAsync(long ownerId, long pollId, long answerId)
+        {
+            await CallAsync("polls.addVote", new Dictionary<string, string>
+            {
+                { "owner_id", ownerId.ToString() },
+                { "poll_id", pollId.ToString() },
+                { "answer_ids", answerId.ToString() }
+            });
+        }
+
+        public async Task AddVideoToMyVideosAsync(long ownerId, long videoId)
+        {
+            await CallAsync("video.add", new Dictionary<string, string>
+            {
+                { "owner_id", ownerId.ToString() },
+                { "video_id", videoId.ToString() }
+            });
+        }
+
+        public async Task<List<VkPost>> SearchWallAsync(long ownerId, string query, int count)
+        {
+            IJsonValue val = await CallAsync("wall.search", new Dictionary<string, string>
+            {
+                { "owner_id", ownerId.ToString() },
+                { "query", query },
+                { "extended", "1" },
+                { "count", count.ToString() }
+            });
+            JsonObject obj = val.GetObject();
+            Dictionary<long, Tuple<string, string>> authors = BuildAuthorMap(obj);
+            List<VkPost> posts = new List<VkPost>();
+            if (obj.ContainsKey("items") && obj["items"].ValueType == JsonValueType.Array)
+            {
+                foreach (IJsonValue iv in obj["items"].GetArray())
+                {
+                    if (iv.ValueType == JsonValueType.Object) posts.Add(ParsePost(iv.GetObject(), authors));
+                }
+            }
+            return posts;
         }
 
         public async Task IgnoreNewsSourceAsync(long ownerId, long postId)
@@ -1003,6 +1050,32 @@ namespace VKMetroW10M.Services
                 p.RepostsCount = GetInt(o["reposts"].GetObject(), "count");
             if (o.ContainsKey("views") && o["views"].ValueType == JsonValueType.Object)
                 p.ViewsCount = GetInt(o["views"].GetObject(), "count");
+            p.MarkedAsAds = GetInt(o, "marked_as_ads") == 1;
+
+            if (o.ContainsKey("copy_history") && o["copy_history"].ValueType == JsonValueType.Array && o["copy_history"].GetArray().Count > 0)
+            {
+                IJsonValue chv = o["copy_history"].GetArray()[0];
+                if (chv.ValueType == JsonValueType.Object)
+                {
+                    JsonObject ch = chv.GetObject();
+                    long chOwner = GetLong(ch, "owner_id");
+                    p.RepostAuthorName = authors.ContainsKey(chOwner) ? authors[chOwner].Item1 : ("VK #" + chOwner);
+                    p.RepostText = GetStr(ch, "text");
+                    if (ch.ContainsKey("attachments") && ch["attachments"].ValueType == JsonValueType.Array)
+                    {
+                        foreach (IJsonValue chAttVal in ch["attachments"].GetArray())
+                        {
+                            if (chAttVal.ValueType != JsonValueType.Object) continue;
+                            JsonObject chAtt = chAttVal.GetObject();
+                            if (GetStr(chAtt, "type") == "photo" && chAtt.ContainsKey("photo") && chAtt["photo"].ValueType == JsonValueType.Object)
+                            {
+                                string pu = ExtractPhotoUrls(chAtt["photo"].GetObject()).Item2;
+                                if (!string.IsNullOrWhiteSpace(pu)) { p.RepostPhotoUrl = pu; break; }
+                            }
+                        }
+                    }
+                }
+            }
 
             if (o.ContainsKey("attachments") && o["attachments"].ValueType == JsonValueType.Array)
             {
@@ -1031,6 +1104,36 @@ namespace VKMetroW10M.Services
                         string title = GetStr(ao, "title");
                         p.AudioTitle = (artist + " - " + title).Trim(' ', '-');
                         p.AudioUrl = GetStr(ao, "url");
+                    }
+                    else if (type == "poll" && att.ContainsKey("poll") && att["poll"].ValueType == JsonValueType.Object)
+                    {
+                        JsonObject po = att["poll"].GetObject();
+                        VkPoll poll = new VkPoll
+                        {
+                            OwnerId = GetLong(po, "owner_id"),
+                            PollId = GetLong(po, "id"),
+                            Question = GetStr(po, "question"),
+                            Votes = GetInt(po, "votes"),
+                            SelectedAnswerId = GetLong(po, "answer_id")
+                        };
+                        if (po.ContainsKey("answers") && po["answers"].ValueType == JsonValueType.Array)
+                        {
+                            foreach (IJsonValue av in po["answers"].GetArray())
+                            {
+                                if (av.ValueType != JsonValueType.Object) continue;
+                                JsonObject ao = av.GetObject();
+                                double rate = 0;
+                                if (ao.ContainsKey("rate") && ao["rate"].ValueType == JsonValueType.Number) rate = ao["rate"].GetNumber();
+                                poll.Answers.Add(new VkPollAnswer
+                                {
+                                    Id = GetLong(ao, "id"),
+                                    Text = GetStr(ao, "text"),
+                                    Votes = GetInt(ao, "votes"),
+                                    Rate = rate
+                                });
+                            }
+                        }
+                        p.Poll = poll;
                     }
                 }
             }

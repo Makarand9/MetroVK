@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using VKMetroW10M.Models;
 using Windows.Data.Json;
@@ -35,6 +36,26 @@ namespace VKMetroW10M.Services
                 Settings.UserStatus = GetStr(jo, "userStatus", string.Empty);
                 Settings.PostDraft = GetStr(jo, "postDraft", string.Empty);
                 Settings.LightTheme = GetStr(jo, "lightTheme", "0") == "1";
+                Settings.InvisibleMode = GetStr(jo, "invisibleMode", "0") == "1";
+                Settings.BlockAds = GetStr(jo, "blockAds", "1") != "0";
+                Settings.MutedKeywords = GetStr(jo, "mutedKeywords", string.Empty);
+                Settings.PinCode = GetStr(jo, "pinCode", string.Empty);
+                Settings.SavedAccounts = new List<VkSavedAccount>();
+                if (jo.ContainsKey("savedAccounts") && jo["savedAccounts"].ValueType == JsonValueType.Array)
+                {
+                    foreach (IJsonValue iv in jo["savedAccounts"].GetArray())
+                    {
+                        if (iv.ValueType != JsonValueType.Object) continue;
+                        JsonObject ao = iv.GetObject();
+                        Settings.SavedAccounts.Add(new VkSavedAccount
+                        {
+                            UserId = GetStr(ao, "userId", string.Empty),
+                            UserName = GetStr(ao, "userName", string.Empty),
+                            AccessToken = GetStr(ao, "accessToken", string.Empty),
+                            AppId = GetStr(ao, "appId", "4083558")
+                        });
+                    }
+                }
             }
             catch { }
         }
@@ -51,6 +72,24 @@ namespace VKMetroW10M.Services
                 jo["userStatus"] = JsonValue.CreateStringValue(Settings.UserStatus ?? string.Empty);
                 jo["postDraft"] = JsonValue.CreateStringValue(Settings.PostDraft ?? string.Empty);
                 jo["lightTheme"] = JsonValue.CreateStringValue(Settings.LightTheme ? "1" : "0");
+                jo["invisibleMode"] = JsonValue.CreateStringValue(Settings.InvisibleMode ? "1" : "0");
+                jo["blockAds"] = JsonValue.CreateStringValue(Settings.BlockAds ? "1" : "0");
+                jo["mutedKeywords"] = JsonValue.CreateStringValue(Settings.MutedKeywords ?? string.Empty);
+                jo["pinCode"] = JsonValue.CreateStringValue(Settings.PinCode ?? string.Empty);
+                JsonArray accArr = new JsonArray();
+                if (Settings.SavedAccounts != null)
+                {
+                    foreach (VkSavedAccount a in Settings.SavedAccounts)
+                    {
+                        JsonObject ao = new JsonObject();
+                        ao["userId"] = JsonValue.CreateStringValue(a.UserId ?? string.Empty);
+                        ao["userName"] = JsonValue.CreateStringValue(a.UserName ?? string.Empty);
+                        ao["accessToken"] = JsonValue.CreateStringValue(a.AccessToken ?? string.Empty);
+                        ao["appId"] = JsonValue.CreateStringValue(a.AppId ?? "4083558");
+                        accArr.Add(ao);
+                    }
+                }
+                jo["savedAccounts"] = accArr;
 
                 StorageFolder folder = ApplicationData.Current.LocalFolder;
                 StorageFile tmp = await folder.CreateFileAsync(FileName + ".tmp", CreationCollisionOption.ReplaceExisting);

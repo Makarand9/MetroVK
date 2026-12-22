@@ -97,6 +97,20 @@
                                 <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="#FFFFFF" />
                             </Button>
                         </Grid>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <Button x:Name="VidFilterAllBtn" Click="VideoFilter_Click" Tag="all" Background="#0077FF" Foreground="#FFFFFF" BorderThickness="0" Padding="10,4" Margin="0,0,6,0">
+                                <TextBlock Text="all" FontSize="11" />
+                            </Button>
+                            <Button x:Name="VidFilterHdBtn" Click="VideoFilter_Click" Tag="hd" Background="Transparent" Foreground="#AAAAAA" BorderBrush="#333333" BorderThickness="2" Padding="10,4" Margin="0,0,6,0">
+                                <TextBlock Text="hd only" FontSize="11" />
+                            </Button>
+                            <Button x:Name="VidFilterShortBtn" Click="VideoFilter_Click" Tag="short" Background="Transparent" Foreground="#AAAAAA" BorderBrush="#333333" BorderThickness="2" Padding="10,4" Margin="0,0,6,0">
+                                <TextBlock Text="short" FontSize="11" />
+                            </Button>
+                            <Button x:Name="VidFilterLongBtn" Click="VideoFilter_Click" Tag="long" Background="Transparent" Foreground="#AAAAAA" BorderBrush="#333333" BorderThickness="2" Padding="10,4">
+                                <TextBlock Text="long" FontSize="11" />
+                            </Button>
+                        </StackPanel>
                         <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,0,10">
                             <StackPanel x:Name="VideoAlbumsHost" Orientation="Horizontal" />
                         </ScrollViewer>
@@ -212,6 +226,50 @@
 
                         <TextBlock Text="VK OAUTH APP ID" FontSize="11" FontWeight="SemiBold" CharacterSpacing="140" Foreground="#0077FF" Margin="0,4,0,4" />
                         <TextBox x:Name="AppIdBox" Text="4083558" Background="#000000" Foreground="#FFFFFF" BorderBrush="#444444" BorderThickness="2" Margin="0,0,0,16" />
+
+                        <TextBlock Text="SAVED ACCOUNTS" FontSize="11" FontWeight="SemiBold" CharacterSpacing="140" Foreground="#0077FF" Margin="0,4,0,6" />
+                        <StackPanel x:Name="SavedAccountsHost" Margin="0,0,0,14" />
+
+                        <TextBlock Text="PRIVACY &amp; FEED FILTERS" FontSize="11" FontWeight="SemiBold" CharacterSpacing="140" Foreground="#0077FF" Margin="0,0,0,8" />
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="InvisibleToggleBtn" Grid.Column="0" Click="InvisibleToggleBtn_Click" HorizontalAlignment="Stretch" Background="Transparent" BorderBrush="#444444" BorderThickness="2" Padding="0,9">
+                                <TextBlock x:Name="InvisibleToggleTxt" Text="invisible: off" FontSize="12" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                            </Button>
+                            <Button x:Name="AdBlockToggleBtn" Grid.Column="2" Click="AdBlockToggleBtn_Click" HorizontalAlignment="Stretch" Background="#0077FF" BorderBrush="#0077FF" BorderThickness="2" Padding="0,9">
+                                <TextBlock x:Name="AdBlockToggleTxt" Text="block ads: on" FontSize="12" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                            </Button>
+                        </Grid>
+
+                        <TextBlock Text="mute keywords (comma separated)" FontSize="11" Foreground="#888888" Margin="0,0,0,4" />
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="MutedKeywordsBox" PlaceholderText="e.g. casino, promo, ads" Background="#000000" Foreground="#FFFFFF" BorderBrush="#444444" BorderThickness="2" />
+                            <Button Grid.Column="2" Click="SaveMutedKeywordsBtn_Click" Background="#0077FF" BorderThickness="0" Padding="14,0" VerticalAlignment="Stretch">
+                                <TextBlock Text="save" FontSize="12" Foreground="#FFFFFF" />
+                            </Button>
+                        </Grid>
+
+                        <TextBlock Text="4-digit app pin lock (leave empty to disable)" FontSize="11" Foreground="#888888" Margin="0,0,0,4" />
+                        <Grid Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="PinSetBox" MaxLength="4" PlaceholderText="4 digits..." Background="#000000" Foreground="#FFFFFF" BorderBrush="#444444" BorderThickness="2" />
+                            <Button Grid.Column="2" Click="SavePinBtn_Click" Background="#0077FF" BorderThickness="0" Padding="14,0" VerticalAlignment="Stretch">
+                                <TextBlock Text="set pin" FontSize="12" Foreground="#FFFFFF" />
+                            </Button>
+                        </Grid>
 
                         <TextBlock Text="THEME" FontSize="11" FontWeight="SemiBold" CharacterSpacing="140" Foreground="#0077FF" Margin="0,0,0,8" />
                         <Grid Margin="0,0,0,16">
@@ -342,11 +400,15 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Button Grid.Column="0" Click="CloseDetailBtn_Click" Background="Transparent" BorderThickness="0" Padding="8,4">
                     <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="#FFFFFF" />
                 </Button>
                 <TextBlock x:Name="DetailTitleTxt" Grid.Column="1" Text="comments" FontSize="20" FontWeight="Light" Foreground="#FFFFFF" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis" />
+                <Button x:Name="PinCommunityBtn" Grid.Column="2" Click="PinCommunityBtn_Click" Background="Transparent" BorderThickness="0" Padding="8,4" Visibility="Collapsed">
+                    <TextBlock Text="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="#0077FF" />
+                </Button>
             </Grid>
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="14,10">
                 <StackPanel x:Name="DetailHost" />
@@ -422,6 +484,18 @@
                     <TextBlock Text="&#xE8A7;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="#FFFFFF" />
                 </Button>
             </Grid>
+        </Grid>
+
+        <!-- Local 4-Digit PIN Lock Overlay -->
+        <Grid x:Name="PinOverlay" Grid.RowSpan="3" Background="#000000" Visibility="Collapsed">
+            <StackPanel VerticalAlignment="Center" Margin="28">
+                <TextBlock Text="VK METRO LOCKED" FontSize="11" FontWeight="SemiBold" CharacterSpacing="160" Foreground="#0077FF" HorizontalAlignment="Center" Margin="0,0,0,8" />
+                <TextBlock Text="enter 4-digit pin" FontSize="26" FontWeight="Light" Foreground="#FFFFFF" HorizontalAlignment="Center" Margin="0,0,0,16" />
+                <PasswordBox x:Name="PinUnlockBox" MaxLength="4" Background="#000000" Foreground="#FFFFFF" BorderBrush="#0077FF" BorderThickness="2" Margin="0,0,0,12" />
+                <Button Click="UnlockPinBtn_Click" HorizontalAlignment="Stretch" Background="#0077FF" BorderThickness="0" Padding="0,12">
+                    <TextBlock Text="unlock" FontSize="14" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                </Button>
+            </StackPanel>
         </Grid>
 
         <!-- Subtle Metro Toast -->

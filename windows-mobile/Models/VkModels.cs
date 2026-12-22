@@ -12,6 +12,11 @@ namespace VKMetroW10M.Models
         public string CustomAppId { get; set; } = "4083558";
         public string PostDraft { get; set; } = "";
         public bool LightTheme { get; set; } = false;
+        public bool InvisibleMode { get; set; } = false;
+        public bool BlockAds { get; set; } = true;
+        public string MutedKeywords { get; set; } = "";
+        public string PinCode { get; set; } = "";
+        public List<VkSavedAccount> SavedAccounts { get; set; } = new List<VkSavedAccount>();
     }
 
     public class VkUser
@@ -45,6 +50,11 @@ namespace VKMetroW10M.Models
         public int CommentsCount { get; set; }
         public int RepostsCount { get; set; }
         public int ViewsCount { get; set; }
+        public bool MarkedAsAds { get; set; }
+        public string RepostAuthorName { get; set; } = "";
+        public string RepostText { get; set; } = "";
+        public string RepostPhotoUrl { get; set; } = "";
+        public VkPoll Poll { get; set; }
     }
 
     public class VkComment
