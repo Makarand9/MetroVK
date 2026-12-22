@@ -34,12 +34,13 @@ namespace VKMetroW10M
         private string _activePhotoUrl = "";
         private string _activeVideoFallbackUrl = "";
         private string _friendsMode = "all";
+        private string _feedMode = "all";
         private List<VkUser> _cachedFriends = new List<VkUser>();
 
         private static readonly SolidColorBrush AccentBrush = new SolidColorBrush(Color.FromArgb(255, 0, 119, 255));
-        private static readonly SolidColorBrush WhiteBrush = new SolidColorBrush(Colors.White);
+        private readonly SolidColorBrush WhiteBrush = new SolidColorBrush(Colors.White);
         private static readonly SolidColorBrush SubBrush = new SolidColorBrush(Color.FromArgb(255, 145, 145, 145));
-        private static readonly SolidColorBrush LineBrush = new SolidColorBrush(Color.FromArgb(255, 32, 32, 32));
+        private readonly SolidColorBrush LineBrush = new SolidColorBrush(Color.FromArgb(255, 32, 32, 32));
         private static readonly SolidColorBrush GreenBrush = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
         private static readonly SolidColorBrush RedBrush = new SolidColorBrush(Color.FromArgb(255, 232, 17, 35));
 
@@ -54,20 +55,21 @@ namespace VKMetroW10M
         {
             ApplyPhoneStatusBar();
             await _storage.LoadAsync();
-            AppIdBox.Text = string.IsNullOrWhiteSpace(_storage.Settings.CustomAppId) ? "6121396" : _storage.Settings.CustomAppId;
+            ApplyTheme(_storage.Settings.LightTheme);
+            AppIdBox.Text = string.IsNullOrWhiteSpace(_storage.Settings.CustomAppId) ? "4083558" : _storage.Settings.CustomAppId;
             StatusTextBox.Text = _storage.Settings.UserStatus ?? "";
             if (!string.IsNullOrWhiteSpace(_storage.Settings.AccessToken))
             {
                 _api.SetToken(_storage.Settings.AccessToken);
                 HeaderUserTxt.Text = _storage.Settings.UserName ?? "";
                 AccountStatusTxt.Text = "Signed in as " + (_storage.Settings.UserName ?? "VK User");
-                Log("VK Metro v0.0.2.3 ready.");
+                Log("VK Metro v0.0.2.7 ready.");
                 await LoadActivePivotAsync();
                 try { await _api.SetOnlineAsync(); } catch { }
             }
             else
             {
-                Log("VK Metro v0.0.2.3 ready. Sign in on settings.");
+                Log("VK Metro v0.0.2.7 ready. Sign in on settings.");
                 MainPivot.SelectedIndex = 10;
             }
         }
@@ -140,6 +142,9 @@ namespace VKMetroW10M
 
         private async void MainPivot_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            PivotItem pi = MainPivot.SelectedItem as PivotItem;
+            string hdr = pi != null && pi.Header != null ? pi.Header.ToString().ToUpper() : "FEED";
+            HeaderSectionTxt.Text = "VK • " + hdr;
             if (_api.HasToken) await LoadActivePivotAsync();
         }
 
@@ -181,7 +186,7 @@ namespace VKMetroW10M
                 if (!append) { _feedNextFrom = ""; FeedHost.Children.Clear(); }
                 try
                 {
-                    Tuple<List<VkPost>, string> res = await _api.GetNewsfeedAsync(_feedNextFrom, 20);
+                    Tuple<List<VkPost>, string> res = await _api.GetNewsfeedByModeAsync(_feedMode, _feedNextFrom, 20);
                     _feedNextFrom = res.Item2;
                     foreach (VkPost p in res.Item1) FeedHost.Children.Add(BuildPostBlock(p));
                     LoadMoreFeedBtn.Visibility = string.IsNullOrWhiteSpace(_feedNextFrom) ? Visibility.Collapsed : Visibility.Visible;
@@ -212,14 +217,37 @@ namespace VKMetroW10M
         private UIElement BuildPostBlock(VkPost p)
         {
             StackPanel sp = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
-            sp.Children.Add(new TextBlock { Text = p.AuthorName, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = WhiteBrush, TextTrimming = TextTrimming.CharacterEllipsis });
-            sp.Children.Add(new TextBlock { Text = FormatUnix(p.DateUnix), FontSize = 11, Foreground = SubBrush, Margin = new Thickness(0, 1, 0, 6) });
+            string cleanAuthor = VkApiService.CleanVkMarkup(p.AuthorName);
+            Grid hdrGrid = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+            hdrGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            hdrGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            UIElement av = BuildAvatar(p.AuthorPhoto, 38);
+            Grid.SetColumn(av, 0);
+            hdrGrid.Children.Add(av);
+            StackPanel hdrTxtSp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            TextBlock authorTxt = new TextBlock { Text = cleanAuthor, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = WhiteBrush, TextTrimming = TextTrimming.CharacterEllipsis };
+            hdrTxtSp.Children.Add(authorTxt);
+            hdrTxtSp.Children.Add(new TextBlock { Text = FormatUnix(p.DateUnix), FontSize = 11, Foreground = SubBrush, Margin = new Thickness(0, 1, 0, 0) });
+            Grid.SetColumn(hdrTxtSp, 1);
+            hdrGrid.Children.Add(hdrTxtSp);
+            sp.Children.Add(hdrGrid);
 
+            TextBlock bodyTxt = null;
             if (!string.IsNullOrWhiteSpace(p.Text))
             {
-                sp.Children.Add(new TextBlock { Text = p.Text, FontSize = 14, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+                string cleanBody = VkApiService.CleanVkMarkup(p.Text);
+                bodyTxt = new TextBlock { Text = cleanBody, FontSize = 14, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+                sp.Children.Add(bodyTxt);
+                if (VkApiService.HasCyrillic(cleanBody))
+                {
+                    AutoTranslateBlockAsync(bodyTxt, cleanBody);
+                }
             }
-            if (p.PhotoUrls.Count > 0)
+            if (VkApiService.HasCyrillic(cleanAuthor))
+            {
+                AutoTranslateBlockAsync(authorTxt, cleanAuthor);
+            }
+            if (p.PhotoUrls.Count == 1)
             {
                 string firstUrl = p.PhotoUrls[0];
                 Image img = new Image { Source = new BitmapImage(new Uri(firstUrl)), Stretch = Stretch.Uniform, MaxHeight = 320, HorizontalAlignment = HorizontalAlignment.Left };
@@ -227,11 +255,58 @@ namespace VKMetroW10M
                 imgBtn.Click += (s, ev) => OpenPhotoViewer(firstUrl);
                 sp.Children.Add(imgBtn);
             }
+            else if (p.PhotoUrls.Count >= 2)
+            {
+                string heroUrl = p.PhotoUrls[0];
+                Button heroBtn = new Button { Content = new Image { Source = new BitmapImage(new Uri(heroUrl)), Stretch = Stretch.UniformToFill, MaxHeight = 240 }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0), Margin = new Thickness(0, 0, 0, 4) };
+                heroBtn.Click += (s, ev) => OpenPhotoViewer(heroUrl);
+                sp.Children.Add(heroBtn);
+
+                int extraCount = Math.Min(p.PhotoUrls.Count - 1, 3);
+                Grid collageRow = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+                for (int ci = 0; ci < extraCount; ci++)
+                {
+                    if (ci > 0) collageRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4) });
+                    collageRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    string u = p.PhotoUrls[ci + 1];
+                    Button tb = new Button { Content = new Image { Source = new BitmapImage(new Uri(u)), Stretch = Stretch.UniformToFill, Height = 105 }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0) };
+                    tb.Click += (s, ev) => OpenPhotoViewer(u);
+                    Grid.SetColumn(tb, ci * 2);
+                    collageRow.Children.Add(tb);
+                }
+                sp.Children.Add(collageRow);
+            }
             if (!string.IsNullOrWhiteSpace(p.VideoTitle))
             {
-                Button vBtn = new Button { Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 8), Content = new TextBlock { Text = "\uE768  " + p.VideoTitle, FontSize = 12, Foreground = WhiteBrush } };
-                vBtn.Click += async (s, ev) => { if (!string.IsNullOrWhiteSpace(p.VideoPlayerUrl)) await Launcher.LaunchUriAsync(new Uri(p.VideoPlayerUrl)); };
+                StackPanel vSp = new StackPanel { Orientation = Orientation.Horizontal };
+                vSp.Children.Add(new TextBlock { Text = "\uE768", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 13, Foreground = AccentBrush, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+                vSp.Children.Add(new TextBlock { Text = VkApiService.CleanVkMarkup(p.VideoTitle), FontSize = 12, Foreground = WhiteBrush, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+                Button vBtn = new Button { Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 8), Content = vSp };
+                vBtn.Click += async (s, ev) => await OpenPostVideoInAppAsync(p);
                 sp.Children.Add(vBtn);
+            }
+            if (!string.IsNullOrWhiteSpace(p.AudioTitle))
+            {
+                StackPanel aSp = new StackPanel { Orientation = Orientation.Horizontal };
+                aSp.Children.Add(new TextBlock { Text = "\uE8D6", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 13, Foreground = AccentBrush, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+                aSp.Children.Add(new TextBlock { Text = p.AudioTitle, FontSize = 12, Foreground = WhiteBrush, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+                Button aBtn = new Button { Background = new SolidColorBrush(Colors.Transparent), BorderBrush = LineBrush, BorderThickness = new Thickness(2), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 8), Content = aSp };
+                aBtn.Click += (s, ev) =>
+                {
+                    if (!string.IsNullOrWhiteSpace(p.AudioUrl))
+                    {
+                        VideoTitleTxt.Text = p.AudioTitle;
+                        VideoWebPlayer.Visibility = Visibility.Collapsed;
+                        VideoPlayer.Visibility = Visibility.Visible;
+                        VideoPlayer.Source = new Uri(p.AudioUrl);
+                        VideoOverlay.Visibility = Visibility.Visible;
+                    }
+                    else
+                    {
+                        ShowToast("VK restricts audio streams on third-party tokens.");
+                    }
+                };
+                sp.Children.Add(aBtn);
             }
 
             StackPanel bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 10) };
@@ -281,6 +356,19 @@ namespace VKMetroW10M
                 catch (Exception ex) { ShowToast(ex.Message); }
             };
             bar.Children.Add(favBtn);
+
+            Button hideBtn = new Button { Content = new TextBlock { Text = "\uE711", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 12, Foreground = SubBrush }, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(4, 4, 8, 4) };
+            hideBtn.Click += async (s, ev) =>
+            {
+                try
+                {
+                    try { await _api.IgnoreNewsSourceAsync(p.OwnerId, p.PostId); } catch { }
+                    sp.Visibility = Visibility.Collapsed;
+                    ShowToast("Hidden post from feed");
+                }
+                catch (Exception ex) { ShowToast(ex.Message); }
+            };
+            bar.Children.Add(hideBtn);
 
             sp.Children.Add(bar);
             sp.Children.Add(new Border { Height = 1, Background = LineBrush });
@@ -432,6 +520,7 @@ namespace VKMetroW10M
             FriendsAllBtn.Background = _friendsMode == "all" ? AccentBrush : new SolidColorBrush(Colors.Transparent);
             FriendsOnlineBtn.Background = _friendsMode == "online" ? AccentBrush : new SolidColorBrush(Colors.Transparent);
             FriendsReqBtn.Background = _friendsMode == "requests" ? AccentBrush : new SolidColorBrush(Colors.Transparent);
+            FriendsBdayBtn.Background = _friendsMode == "birthdays" ? AccentBrush : new SolidColorBrush(Colors.Transparent);
             await LoadFriendsAsync();
         }
 
@@ -474,6 +563,21 @@ namespace VKMetroW10M
                 }
 
                 _cachedFriends = await _api.GetFriendsAsync(80);
+                if (_friendsMode == "birthdays")
+                {
+                    List<VkUser> bdays = _cachedFriends.Where(x => !string.IsNullOrWhiteSpace(x.BDate)).ToList();
+                    if (bdays.Count == 0) FriendsHost.Children.Add(new TextBlock { Text = "No friend birthdays listed.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = SubBrush });
+                    foreach (VkUser u in bdays)
+                    {
+                        StackPanel bp = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+                        bp.Children.Add(new TextBlock { Text = u.Name, FontSize = 17, FontWeight = FontWeights.Light, Foreground = WhiteBrush });
+                        bp.Children.Add(new TextBlock { Text = "Birthday: " + u.BDate, FontSize = 12, Foreground = AccentBrush });
+                        bp.Children.Add(new Border { Height = 1, Background = LineBrush, Margin = new Thickness(0, 8, 0, 0) });
+                        FriendsHost.Children.Add(bp);
+                    }
+                    Log("Loaded " + bdays.Count + " friend birthdays.");
+                    return;
+                }
                 IEnumerable<VkUser> list = _friendsMode == "online" ? _cachedFriends.Where(x => x.IsOnline) : _cachedFriends;
                 foreach (VkUser u in list) FriendsHost.Children.Add(BuildUserRow(u));
                 Log("Loaded " + _cachedFriends.Count + " friends.");
@@ -486,19 +590,24 @@ namespace VKMetroW10M
         {
             StackPanel wrap = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
             Grid g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            StackPanel left = new StackPanel();
+            UIElement uAv = BuildAvatar(u.PhotoUrl, 38);
+            Grid.SetColumn(uAv, 0);
+            g.Children.Add(uAv);
+
+            StackPanel left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             left.Children.Add(new TextBlock { Text = u.Name, FontSize = 17, FontWeight = FontWeights.Light, Foreground = WhiteBrush });
             string sub = (u.IsOnline ? "online" : "offline") + (string.IsNullOrWhiteSpace(u.City) ? "" : "  •  " + u.City);
             left.Children.Add(new TextBlock { Text = sub, FontSize = 12, Foreground = u.IsOnline ? GreenBrush : SubBrush });
-            Grid.SetColumn(left, 0);
+            Grid.SetColumn(left, 1);
             g.Children.Add(left);
 
             Button msgBtn = new Button { Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(10, 6, 4, 6), Content = new TextBlock { Text = "\uE8BD", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 18, Foreground = AccentBrush } };
             msgBtn.Click += async (s, ev) => await OpenChatAsync(u.Id, u.Name);
-            Grid.SetColumn(msgBtn, 1);
+            Grid.SetColumn(msgBtn, 2);
             g.Children.Add(msgBtn);
 
             wrap.Children.Add(g);
@@ -508,13 +617,30 @@ namespace VKMetroW10M
 
         private async void VideoSearchBtn_Click(object sender, RoutedEventArgs e) { await LoadVideosAsync(VideoSearchBox.Text); }
 
-        private async Task LoadVideosAsync(string query)
+        private async Task LoadVideosAsync(string query, long albumId = 0)
         {
             BusyRing.IsActive = true;
             try
             {
+                if (VideoAlbumsHost.Children.Count == 0 && string.IsNullOrWhiteSpace(query))
+                {
+                    Button allVBtn = new Button { Background = AccentBrush, BorderThickness = new Thickness(0), Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 8, 0), Content = new TextBlock { Text = "all videos", FontSize = 12, Foreground = WhiteBrush } };
+                    allVBtn.Click += async (s, ev) => await LoadVideosAsync("", 0);
+                    VideoAlbumsHost.Children.Add(allVBtn);
+                    try
+                    {
+                        List<VkAlbum> vAlbums = await _api.GetVideoAlbumsAsync(15);
+                        foreach (VkAlbum a in vAlbums)
+                        {
+                            Button ab = new Button { Background = new SolidColorBrush(Colors.Transparent), BorderBrush = LineBrush, BorderThickness = new Thickness(2), Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 8, 0), Content = new TextBlock { Text = a.Title + " (" + a.Size + ")", FontSize = 12, Foreground = WhiteBrush } };
+                            ab.Click += async (s, ev) => await LoadVideosAsync("", a.Id);
+                            VideoAlbumsHost.Children.Add(ab);
+                        }
+                    }
+                    catch { }
+                }
                 VideosHost.Children.Clear();
-                List<VkVideo> vids = await _api.GetVideosAsync(query, 25);
+                List<VkVideo> vids = (string.IsNullOrWhiteSpace(query) && albumId != 0) ? await _api.GetVideosByAlbumAsync(albumId, 25) : await _api.GetVideosAsync(query, 25);
                 foreach (VkVideo v in vids)
                 {
                     StackPanel sp = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
@@ -537,22 +663,61 @@ namespace VKMetroW10M
             finally { BusyRing.IsActive = false; }
         }
 
-        private async Task OpenVideoAsync(VkVideo v)
+        private async Task OpenPostVideoInAppAsync(VkPost p)
+        {
+            BusyRing.IsActive = true;
+            try
+            {
+                VkVideo fetched = null;
+                if (p.VideoOwnerId != 0 && p.VideoId != 0)
+                {
+                    try { fetched = await _api.GetSingleVideoAsync(p.VideoOwnerId, p.VideoId); } catch { }
+                }
+                if (fetched != null)
+                {
+                    await OpenVideoAsync(fetched);
+                }
+                else
+                {
+                    await OpenVideoAsync(new VkVideo { OwnerId = p.VideoOwnerId, VideoId = p.VideoId, Title = p.VideoTitle, PlayerUrl = p.VideoPlayerUrl });
+                }
+            }
+            finally { BusyRing.IsActive = false; }
+        }
+
+        private Task OpenVideoAsync(VkVideo v)
         {
             _activeVideoFallbackUrl = string.IsNullOrWhiteSpace(v.PlayerUrl) ? ("https://vk.com/video" + v.OwnerId + "_" + v.VideoId) : v.PlayerUrl;
+            VideoTitleTxt.Text = string.IsNullOrWhiteSpace(v.Title) ? "VK Video" : v.Title;
             if (!string.IsNullOrWhiteSpace(v.DirectMp4Url))
             {
-                VideoTitleTxt.Text = v.Title;
+                VideoWebPlayer.Visibility = Visibility.Collapsed;
+                VideoWebPlayer.NavigateToString("<html><body style='background:#000'></body></html>");
+                VideoPlayer.Visibility = Visibility.Visible;
                 VideoPlayer.Source = new Uri(v.DirectMp4Url);
                 VideoOverlay.Visibility = Visibility.Visible;
             }
             else
             {
-                await Launcher.LaunchUriAsync(new Uri(_activeVideoFallbackUrl));
+                VideoPlayer.Stop();
+                VideoPlayer.Source = null;
+                VideoPlayer.Visibility = Visibility.Collapsed;
+                VideoWebPlayer.Visibility = Visibility.Visible;
+                VideoWebPlayer.Navigate(new Uri(_activeVideoFallbackUrl));
+                VideoOverlay.Visibility = Visibility.Visible;
             }
+            return Task.CompletedTask;
         }
 
-        private void CloseVideo() { VideoPlayer.Stop(); VideoPlayer.Source = null; VideoOverlay.Visibility = Visibility.Collapsed; }
+        private void CloseVideo()
+        {
+            VideoPlayer.Stop();
+            VideoPlayer.Source = null;
+            VideoPlayer.Visibility = Visibility.Collapsed;
+            try { VideoWebPlayer.NavigateToString("<html><body style='background:#000'></body></html>"); } catch { }
+            VideoWebPlayer.Visibility = Visibility.Collapsed;
+            VideoOverlay.Visibility = Visibility.Collapsed;
+        }
         private void CloseVideoBtn_Click(object sender, RoutedEventArgs e) { CloseVideo(); }
         private async void OpenVideoBrowserBtn_Click(object sender, RoutedEventArgs e) { if (!string.IsNullOrWhiteSpace(_activeVideoFallbackUrl)) await Launcher.LaunchUriAsync(new Uri(_activeVideoFallbackUrl)); }
 
@@ -650,10 +815,18 @@ namespace VKMetroW10M
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
                     Button openWall = new Button { Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left };
-                    StackPanel sp = new StackPanel();
+                    Grid gInner = new Grid();
+                    gInner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    gInner.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    UIElement gAv = BuildAvatar(g.PhotoUrl, 40);
+                    Grid.SetColumn(gAv, 0);
+                    gInner.Children.Add(gAv);
+                    StackPanel sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
                     sp.Children.Add(new TextBlock { Text = g.Name, FontSize = 17, FontWeight = FontWeights.Light, Foreground = WhiteBrush, TextTrimming = TextTrimming.CharacterEllipsis });
                     sp.Children.Add(new TextBlock { Text = "@" + g.ScreenName + (g.MembersCount > 0 ? "  •  " + g.MembersCount + " members" : ""), FontSize = 12, Foreground = SubBrush });
-                    openWall.Content = sp;
+                    Grid.SetColumn(sp, 1);
+                    gInner.Children.Add(sp);
+                    openWall.Content = gInner;
                     openWall.Click += async (s, ev) => await OpenGroupWallAsync(g);
                     Grid.SetColumn(openWall, 0);
                     row.Children.Add(openWall);
@@ -814,8 +987,19 @@ namespace VKMetroW10M
             finally { BusyRing.IsActive = false; }
         }
 
-        private void OpenComposerBtn_Click(object sender, RoutedEventArgs e) { ComposerBox.Text = ""; ComposerOverlay.Visibility = Visibility.Visible; }
-        private void CloseComposerBtn_Click(object sender, RoutedEventArgs e) { ComposerOverlay.Visibility = Visibility.Collapsed; }
+        private void OpenComposerBtn_Click(object sender, RoutedEventArgs e)
+        {
+            ComposerBox.Text = _storage.Settings.PostDraft ?? "";
+            ComposerOverlay.Visibility = Visibility.Visible;
+        }
+
+        private async void CloseComposerBtn_Click(object sender, RoutedEventArgs e)
+        {
+            _storage.Settings.PostDraft = ComposerBox.Text ?? "";
+            await _storage.SaveAsync();
+            ComposerOverlay.Visibility = Visibility.Collapsed;
+            if (!string.IsNullOrWhiteSpace(_storage.Settings.PostDraft)) ShowToast("Post draft saved");
+        }
 
         private async void PublishPostBtn_Click(object sender, RoutedEventArgs e)
         {
@@ -823,9 +1007,85 @@ namespace VKMetroW10M
             if (string.IsNullOrWhiteSpace(msg)) return;
             ComposerOverlay.Visibility = Visibility.Collapsed;
             BusyRing.IsActive = true;
-            try { await _api.CreateWallPostAsync(msg); ShowToast("Published to VK wall"); await LoadFeedAsync(false); }
+            try
+            {
+                await _api.CreateWallPostAsync(msg);
+                _storage.Settings.PostDraft = "";
+                await _storage.SaveAsync();
+                ShowToast("Published to VK wall");
+                await LoadFeedAsync(false);
+            }
             catch (Exception ex) { ShowToast(ex.Message); }
             finally { BusyRing.IsActive = false; }
+        }
+
+        private async void OpenBlacklistBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_api.HasToken) { ShowToast("Sign in first."); return; }
+            DetailTitleTxt.Text = "blacklist";
+            DetailHost.Children.Clear();
+            CommentInputBar.Visibility = Visibility.Collapsed;
+            DetailOverlay.Visibility = Visibility.Visible;
+            BusyRing.IsActive = true;
+            try
+            {
+                Grid addBar = new Grid { Margin = new Thickness(0, 0, 0, 14) };
+                addBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                addBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+                addBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                TextBox banBox = new TextBox { PlaceholderText = "user ID to block...", Background = new SolidColorBrush(Colors.Black), Foreground = WhiteBrush, BorderBrush = LineBrush, BorderThickness = new Thickness(2) };
+                Grid.SetColumn(banBox, 0);
+                addBar.Children.Add(banBox);
+                Button banBtn = new Button { Background = RedBrush, BorderThickness = new Thickness(0), Padding = new Thickness(14, 0, 14, 0), VerticalAlignment = VerticalAlignment.Stretch, Content = new TextBlock { Text = "block", FontSize = 13, Foreground = WhiteBrush } };
+                banBtn.Click += async (s, ev) =>
+                {
+                    long bid;
+                    if (long.TryParse((banBox.Text ?? "").Trim(), out bid) && bid > 0)
+                    {
+                        try { await _api.BanUserAsync(bid); ShowToast("Blocked ID " + bid); OpenBlacklistBtn_Click(null, null); }
+                        catch (Exception ex) { ShowToast(ex.Message); }
+                    }
+                };
+                Grid.SetColumn(banBtn, 2);
+                addBar.Children.Add(banBtn);
+                DetailHost.Children.Add(addBar);
+
+                List<VkUser> banned = await _api.GetBannedUsersAsync(40);
+                if (banned.Count == 0) DetailHost.Children.Add(new TextBlock { Text = "Blacklist is empty.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = SubBrush });
+                foreach (VkUser u in banned)
+                {
+                    Grid row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    TextBlock nm = new TextBlock { Text = u.Name + " (ID " + u.Id + ")", FontSize = 15, FontWeight = FontWeights.Light, Foreground = WhiteBrush, VerticalAlignment = VerticalAlignment.Center };
+                    Grid.SetColumn(nm, 0);
+                    row.Children.Add(nm);
+                    Button ub = new Button { Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(12, 5, 12, 5), Content = new TextBlock { Text = "unblock", FontSize = 12, Foreground = WhiteBrush } };
+                    ub.Click += async (s, ev) => { try { await _api.UnbanUserAsync(u.Id); ShowToast("Unblocked " + u.Name); OpenBlacklistBtn_Click(null, null); } catch (Exception ex) { ShowToast(ex.Message); } };
+                    Grid.SetColumn(ub, 1);
+                    row.Children.Add(ub);
+                    DetailHost.Children.Add(row);
+                    DetailHost.Children.Add(new Border { Height = 1, Background = LineBrush, Margin = new Thickness(0, 0, 0, 10) });
+                }
+            }
+            catch (Exception ex) { ShowToast(ex.Message); }
+            finally { BusyRing.IsActive = false; }
+        }
+
+        private void OpenSupportBtn_Click(object sender, RoutedEventArgs e)
+        {
+            DetailTitleTxt.Text = "support & help";
+            DetailHost.Children.Clear();
+            CommentInputBar.Visibility = Visibility.Collapsed;
+            DetailOverlay.Visibility = Visibility.Visible;
+            DetailHost.Children.Add(new TextBlock { Text = "VK METRO FOR WINDOWS 10 MOBILE", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 0, 0, 8) });
+            DetailHost.Children.Add(new TextBlock { Text = "1. Sign-in: Use VFeed (App ID 4083558) on vkhost.github.io for full feed, photos, docs, alerts, groups, friends, and search access.
+
+2. IP Match: If you sign in on another phone, connect your Lumia through Every Proxy (port 8080) so VK sees the same IP address.
+
+3. Translation: Cyrillic post text and community names are automatically translated to English.
+
+4. VK Server Limits: VK restricts private messages and VK Music audio streams to official VK-approved apps; videos play directly inside VK Metro via MediaElement or the in-app WebView player.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap });
         }
 
         private void JumpSearchBtn_Click(object sender, RoutedEventArgs e) { MainPivot.SelectedIndex = 9; }
@@ -833,7 +1093,7 @@ namespace VKMetroW10M
 
         private async void OpenVkOAuthBtn_Click(object sender, RoutedEventArgs e)
         {
-            string cid = AppIdBox.Text != null ? AppIdBox.Text.Trim() : "6121396";
+            string cid = AppIdBox.Text != null ? AppIdBox.Text.Trim() : "4083558";
             _storage.Settings.CustomAppId = cid;
             await _storage.SaveAsync();
             await Launcher.LaunchUriAsync(new Uri(_api.BuildOAuthUrl(cid)));
@@ -852,7 +1112,7 @@ namespace VKMetroW10M
                 _storage.Settings.UserId = me.Id.ToString();
                 _storage.Settings.UserName = me.Name;
                 _storage.Settings.UserStatus = me.Status ?? "";
-                _storage.Settings.CustomAppId = AppIdBox.Text != null ? AppIdBox.Text.Trim() : "6121396";
+                _storage.Settings.CustomAppId = AppIdBox.Text != null ? AppIdBox.Text.Trim() : "4083558";
                 await _storage.SaveAsync();
                 TokenBox.Text = "";
                 StatusTextBox.Text = me.Status ?? "";
@@ -893,6 +1153,103 @@ namespace VKMetroW10M
             MessagesHost.Children.Clear();
             FriendsHost.Children.Clear();
             ShowToast("Signed out.");
+        }
+
+        private UIElement BuildAvatar(string url, double size)
+        {
+            Border b = new Border
+            {
+                Width = size,
+                Height = size,
+                Background = new SolidColorBrush(Color.FromArgb(255, 24, 24, 24)),
+                Margin = new Thickness(0, 0, 10, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            if (!string.IsNullOrWhiteSpace(url))
+            {
+                try { b.Child = new Image { Source = new BitmapImage(new Uri(url)), Stretch = Stretch.UniformToFill }; }
+                catch { }
+            }
+            return b;
+        }
+
+        private async void FeedMode_Click(object sender, RoutedEventArgs e)
+        {
+            Button b = sender as Button;
+            _feedMode = b != null && b.Tag != null ? b.Tag.ToString() : "all";
+            FeedAllBtn.Background = _feedMode == "all" ? AccentBrush : new SolidColorBrush(Colors.Transparent);
+            FeedRecBtn.Background = _feedMode == "recommended" ? AccentBrush : new SolidColorBrush(Colors.Transparent);
+            FeedPhotoBtn.Background = _feedMode == "photos" ? AccentBrush : new SolidColorBrush(Colors.Transparent);
+            await LoadFeedAsync(false);
+        }
+
+        private async void OpenMyProfileBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_api.HasToken) { MainPivot.SelectedIndex = 10; return; }
+            DetailTitleTxt.Text = "my profile";
+            DetailHost.Children.Clear();
+            CommentInputBar.Visibility = Visibility.Collapsed;
+            DetailOverlay.Visibility = Visibility.Visible;
+            BusyRing.IsActive = true;
+            try
+            {
+                VkUser me = await _api.GetCurrentUserAsync();
+                Grid hdr = new Grid { Margin = new Thickness(0, 0, 0, 14) };
+                hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                UIElement av = BuildAvatar(me.PhotoUrl, 72);
+                Grid.SetColumn(av, 0);
+                hdr.Children.Add(av);
+                StackPanel info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                info.Children.Add(new TextBlock { Text = me.Name, FontSize = 22, FontWeight = FontWeights.Light, Foreground = WhiteBrush });
+                if (!string.IsNullOrWhiteSpace(me.Status))
+                    info.Children.Add(new TextBlock { Text = me.Status, FontSize = 13, Foreground = SubBrush, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+                string meta = (me.IsOnline ? "online" : "offline") + (string.IsNullOrWhiteSpace(me.City) ? "" : "  •  " + me.City);
+                info.Children.Add(new TextBlock { Text = meta, FontSize = 12, Foreground = me.IsOnline ? GreenBrush : SubBrush, Margin = new Thickness(0, 2, 0, 0) });
+                Grid.SetColumn(info, 1);
+                hdr.Children.Add(info);
+                DetailHost.Children.Add(hdr);
+                DetailHost.Children.Add(new Border { Height = 1, Background = LineBrush, Margin = new Thickness(0, 0, 0, 12) });
+                DetailHost.Children.Add(new TextBlock { Text = "MY WALL", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 0, 0, 10) });
+
+                List<VkPost> posts = await _api.GetWallAsync(me.Id, 20);
+                if (posts.Count == 0) DetailHost.Children.Add(new TextBlock { Text = "No posts on your wall yet.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = SubBrush });
+                foreach (VkPost p in posts) DetailHost.Children.Add(BuildPostBlock(p));
+            }
+            catch (Exception ex) { ShowToast(ex.Message); }
+            finally { BusyRing.IsActive = false; }
+        }
+
+        private async void ThemeMode_Click(object sender, RoutedEventArgs e)
+        {
+            Button b = sender as Button;
+            bool light = b != null && b.Tag != null && b.Tag.ToString() == "light";
+            _storage.Settings.LightTheme = light;
+            await _storage.SaveAsync();
+            ApplyTheme(light);
+            ShowToast(light ? "WP8 Light theme enabled" : "OLED Dark theme enabled");
+        }
+
+        private void ApplyTheme(bool light)
+        {
+            this.RequestedTheme = light ? ElementTheme.Light : ElementTheme.Dark;
+            Color bg = light ? Colors.White : Colors.Black;
+            Color barBg = light ? Color.FromArgb(255, 242, 242, 242) : Color.FromArgb(255, 10, 10, 10);
+            Color fg = light ? Colors.Black : Colors.White;
+            Color line = light ? Color.FromArgb(255, 220, 220, 220) : Color.FromArgb(255, 32, 32, 32);
+
+            this.Background = new SolidColorBrush(bg);
+            RootGrid.Background = new SolidColorBrush(bg);
+            HeaderGrid.Background = new SolidColorBrush(bg);
+            MainPivot.Background = new SolidColorBrush(bg);
+            MainPivot.Foreground = new SolidColorBrush(fg);
+            AppBarGrid.Background = new SolidColorBrush(barBg);
+            HeaderSectionTxt.Foreground = new SolidColorBrush(fg);
+            WhiteBrush.Color = fg;
+            LineBrush.Color = line;
+
+            ThemeDarkBtn.Background = !light ? AccentBrush : new SolidColorBrush(Colors.Transparent);
+            ThemeLightBtn.Background = light ? AccentBrush : new SolidColorBrush(Colors.Transparent);
         }
 
         private void CopyConsoleBtn_Click(object sender, RoutedEventArgs e)

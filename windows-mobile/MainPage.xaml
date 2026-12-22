@@ -5,7 +5,7 @@
     Background="#000000"
     SizeChanged="Page_SizeChanged">
 
-    <Grid Background="#000000">
+    <Grid x:Name="RootGrid" Background="#000000">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -13,15 +13,15 @@
         </Grid.RowDefinitions>
 
         <!-- Minimal Metro Header: pure typography, zero boxes -->
-        <Grid Grid.Row="0" Padding="14,10,14,0" Background="#000000">
+        <Grid x:Name="HeaderGrid" Grid.Row="0" Padding="14,10,14,0" Background="#000000">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Border Width="8" Height="8" Background="#0077FF" Margin="0,0,8,0" VerticalAlignment="Center" />
-                <TextBlock Text="VK" FontSize="13" FontWeight="SemiBold" CharacterSpacing="180" Foreground="#FFFFFF" VerticalAlignment="Center" />
-                <TextBlock x:Name="HeaderUserTxt" Text="" FontSize="12" Foreground="#777777" Margin="10,0,0,0" VerticalAlignment="Center" />
+                <TextBlock x:Name="HeaderSectionTxt" Text="VK • FEED" FontSize="12" FontWeight="SemiBold" CharacterSpacing="180" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                <Button Click="OpenMyProfileBtn_Click" Background="Transparent" BorderThickness="0" Padding="6,2" Margin="6,0,0,0" VerticalAlignment="Center"><TextBlock x:Name="HeaderUserTxt" Text="" FontSize="12" Foreground="#0077FF" /></Button>
             </StackPanel>
             <ProgressRing x:Name="BusyRing" Grid.Column="1" Width="16" Height="16" Foreground="#0077FF" IsActive="False" />
         </Grid>
@@ -37,6 +37,17 @@
             <PivotItem Header="feed">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="2,4,2,28">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <Button x:Name="FeedAllBtn" Click="FeedMode_Click" Tag="all" Background="#0077FF" Foreground="#FFFFFF" BorderThickness="0" Padding="12,5" Margin="0,0,8,0">
+                                <TextBlock Text="all news" FontSize="12" />
+                            </Button>
+                            <Button x:Name="FeedRecBtn" Click="FeedMode_Click" Tag="recommended" Background="Transparent" Foreground="#AAAAAA" BorderBrush="#333333" BorderThickness="2" Padding="12,5" Margin="0,0,8,0">
+                                <TextBlock Text="recommended" FontSize="12" />
+                            </Button>
+                            <Button x:Name="FeedPhotoBtn" Click="FeedMode_Click" Tag="photos" Background="Transparent" Foreground="#AAAAAA" BorderBrush="#333333" BorderThickness="2" Padding="12,5">
+                                <TextBlock Text="photos" FontSize="12" />
+                            </Button>
+                        </StackPanel>
                         <StackPanel x:Name="FeedHost" />
                         <Button x:Name="LoadMoreFeedBtn" Click="LoadMoreFeedBtn_Click" HorizontalAlignment="Stretch" Margin="0,12,0,0" Padding="0,12" Background="Transparent" BorderBrush="#0077FF" BorderThickness="2" Visibility="Collapsed">
                             <TextBlock Text="load more" FontSize="15" FontWeight="Light" Foreground="#FFFFFF" HorizontalAlignment="Center" />
@@ -61,8 +72,11 @@
                             <Button x:Name="FriendsOnlineBtn" Click="FriendsFilter_Click" Tag="online" Background="Transparent" Foreground="#AAAAAA" BorderBrush="#333333" BorderThickness="2" Padding="14,6" Margin="0,0,8,0">
                                 <TextBlock Text="online" FontSize="13" />
                             </Button>
-                            <Button x:Name="FriendsReqBtn" Click="FriendsFilter_Click" Tag="requests" Background="Transparent" Foreground="#AAAAAA" BorderBrush="#333333" BorderThickness="2" Padding="14,6">
+                            <Button x:Name="FriendsReqBtn" Click="FriendsFilter_Click" Tag="requests" Background="Transparent" Foreground="#AAAAAA" BorderBrush="#333333" BorderThickness="2" Padding="12,6" Margin="0,0,8,0">
                                 <TextBlock Text="requests" FontSize="13" />
+                            </Button>
+                            <Button x:Name="FriendsBdayBtn" Click="FriendsFilter_Click" Tag="birthdays" Background="Transparent" Foreground="#AAAAAA" BorderBrush="#333333" BorderThickness="2" Padding="12,6">
+                                <TextBlock Text="birthdays" FontSize="13" />
                             </Button>
                         </StackPanel>
                         <StackPanel x:Name="FriendsHost" />
@@ -83,6 +97,9 @@
                                 <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="#FFFFFF" />
                             </Button>
                         </Grid>
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,0,10">
+                            <StackPanel x:Name="VideoAlbumsHost" Orientation="Horizontal" />
+                        </ScrollViewer>
                         <StackPanel x:Name="VideosHost" />
                     </StackPanel>
                 </ScrollViewer>
@@ -194,7 +211,37 @@
                         </Grid>
 
                         <TextBlock Text="VK OAUTH APP ID" FontSize="11" FontWeight="SemiBold" CharacterSpacing="140" Foreground="#0077FF" Margin="0,4,0,4" />
-                        <TextBox x:Name="AppIdBox" Text="6121396" Background="#000000" Foreground="#FFFFFF" BorderBrush="#444444" BorderThickness="2" Margin="0,0,0,16" />
+                        <TextBox x:Name="AppIdBox" Text="4083558" Background="#000000" Foreground="#FFFFFF" BorderBrush="#444444" BorderThickness="2" Margin="0,0,0,16" />
+
+                        <TextBlock Text="THEME" FontSize="11" FontWeight="SemiBold" CharacterSpacing="140" Foreground="#0077FF" Margin="0,0,0,8" />
+                        <Grid Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="ThemeDarkBtn" Grid.Column="0" Click="ThemeMode_Click" Tag="dark" HorizontalAlignment="Stretch" Background="#0077FF" BorderBrush="#0077FF" BorderThickness="2" Padding="0,9">
+                                <TextBlock Text="oled dark" FontSize="13" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                            </Button>
+                            <Button x:Name="ThemeLightBtn" Grid.Column="2" Click="ThemeMode_Click" Tag="light" HorizontalAlignment="Stretch" Background="Transparent" BorderBrush="#444444" BorderThickness="2" Padding="0,9">
+                                <TextBlock Text="wp8 light" FontSize="13" Foreground="#888888" HorizontalAlignment="Center" />
+                            </Button>
+                        </Grid>
+
+                        <TextBlock Text="BLACKLIST &amp; SUPPORT" FontSize="11" FontWeight="SemiBold" CharacterSpacing="140" Foreground="#0077FF" Margin="0,4,0,8" />
+                        <Grid Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0" Click="OpenBlacklistBtn_Click" HorizontalAlignment="Stretch" Background="Transparent" BorderBrush="#444444" BorderThickness="2" Padding="0,10">
+                                <TextBlock Text="blacklist" FontSize="13" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                            </Button>
+                            <Button Grid.Column="2" Click="OpenSupportBtn_Click" HorizontalAlignment="Stretch" Background="Transparent" BorderBrush="#0077FF" BorderThickness="2" Padding="0,10">
+                                <TextBlock Text="support / help" FontSize="13" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                            </Button>
+                        </Grid>
 
                         <TextBlock Text="CONSOLE" FontSize="11" FontWeight="SemiBold" CharacterSpacing="140" Foreground="#0077FF" Margin="0,0,0,6" />
                         <TextBlock x:Name="ConsoleTxt" Text="Ready." FontFamily="Consolas" FontSize="11" Foreground="#888888" TextWrapping="Wrap" Margin="0,0,0,8" />
@@ -207,7 +254,7 @@
         </Pivot>
 
         <!-- Authentic Metro Bottom App Bar (borderless transparent circular-free icons) -->
-        <Grid Grid.Row="2" Background="#0A0A0A" BorderBrush="#1C1C1C" BorderThickness="0,1,0,0" Padding="0,6,0,8">
+        <Grid x:Name="AppBarGrid" Grid.Row="2" Background="#0A0A0A" BorderBrush="#1C1C1C" BorderThickness="0,1,0,0" Padding="0,6,0,8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
@@ -216,26 +263,34 @@
             </Grid.ColumnDefinitions>
             <Button Grid.Column="0" Click="RefreshBtn_Click" HorizontalAlignment="Stretch" Background="Transparent" BorderThickness="0" Padding="0,4">
                 <StackPanel HorizontalAlignment="Center">
-                    <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="#FFFFFF" HorizontalAlignment="Center" />
-                    <TextBlock Text="sync" FontSize="10" Foreground="#999999" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                    <Border Width="38" Height="38" CornerRadius="19" BorderBrush="#FFFFFF" BorderThickness="2" Background="Transparent">
+                        <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="sync" FontSize="10" Foreground="#BBBBBB" HorizontalAlignment="Center" Margin="0,3,0,0" />
                 </StackPanel>
             </Button>
             <Button Grid.Column="1" Click="OpenComposerBtn_Click" HorizontalAlignment="Stretch" Background="Transparent" BorderThickness="0" Padding="0,4">
                 <StackPanel HorizontalAlignment="Center">
-                    <TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="#FFFFFF" HorizontalAlignment="Center" />
-                    <TextBlock Text="post" FontSize="10" Foreground="#999999" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                    <Border Width="38" Height="38" CornerRadius="19" BorderBrush="#FFFFFF" BorderThickness="2" Background="Transparent">
+                        <TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="post" FontSize="10" Foreground="#BBBBBB" HorizontalAlignment="Center" Margin="0,3,0,0" />
                 </StackPanel>
             </Button>
             <Button Grid.Column="2" Click="JumpSearchBtn_Click" HorizontalAlignment="Stretch" Background="Transparent" BorderThickness="0" Padding="0,4">
                 <StackPanel HorizontalAlignment="Center">
-                    <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="#FFFFFF" HorizontalAlignment="Center" />
-                    <TextBlock Text="search" FontSize="10" Foreground="#999999" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                    <Border Width="38" Height="38" CornerRadius="19" BorderBrush="#FFFFFF" BorderThickness="2" Background="Transparent">
+                        <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="search" FontSize="10" Foreground="#BBBBBB" HorizontalAlignment="Center" Margin="0,3,0,0" />
                 </StackPanel>
             </Button>
             <Button Grid.Column="3" Click="JumpSettingsBtn_Click" HorizontalAlignment="Stretch" Background="Transparent" BorderThickness="0" Padding="0,4">
                 <StackPanel HorizontalAlignment="Center">
-                    <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="#FFFFFF" HorizontalAlignment="Center" />
-                    <TextBlock Text="settings" FontSize="10" Foreground="#999999" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                    <Border Width="38" Height="38" CornerRadius="19" BorderBrush="#FFFFFF" BorderThickness="2" Background="Transparent">
+                        <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="settings" FontSize="10" Foreground="#BBBBBB" HorizontalAlignment="Center" Margin="0,3,0,0" />
                 </StackPanel>
             </Button>
         </Grid>
@@ -349,9 +404,10 @@
             </Grid>
         </Grid>
 
-        <!-- Native Video Player Overlay -->
+        <!-- Native Video & Audio Player Overlay (MediaElement + In-App WebView Fallback) -->
         <Grid x:Name="VideoOverlay" Grid.RowSpan="3" Background="#000000" Visibility="Collapsed">
-            <MediaElement x:Name="VideoPlayer" AreTransportControlsEnabled="True" AutoPlay="True" Stretch="Uniform" />
+            <MediaElement x:Name="VideoPlayer" AreTransportControlsEnabled="True" AutoPlay="True" Stretch="Uniform" Visibility="Collapsed" />
+            <WebView x:Name="VideoWebPlayer" Margin="0,48,0,0" Visibility="Collapsed" />
             <Grid VerticalAlignment="Top" Padding="10" Background="Transparent">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />

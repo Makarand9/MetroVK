@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Net.Http;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using VKMetroW10M.Models;
 using Windows.Data.Json;
@@ -13,12 +15,13 @@ namespace VKMetroW10M.Services
         private const string ApiVersion = "5.199";
         private readonly HttpClient _http;
         private string _token = "";
+        private readonly Dictionary<string, string> _translateCache = new Dictionary<string, string>();
 
         public VkApiService()
         {
             _http = new HttpClient();
             _http.Timeout = TimeSpan.FromSeconds(25);
-            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "VKMetroW10M/0.0.2.3 (Windows 10 Mobile)");
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "VKMetroW10M/0.0.2.7 (Windows 10 Mobile)");
         }
 
         public void SetToken(string token) { _token = token != null ? token.Trim() : ""; }
@@ -26,7 +29,7 @@ namespace VKMetroW10M.Services
 
         public string BuildOAuthUrl(string appId)
         {
-            string cid = string.IsNullOrWhiteSpace(appId) ? "6121396" : appId.Trim();
+            string cid = string.IsNullOrWhiteSpace(appId) ? "4083558" : appId.Trim();
             return "https://oauth.vk.com/authorize?client_id=" + Uri.EscapeDataString(cid)
                 + "&display=mobile&redirect_uri=https://oauth.vk.com/blank.html"
                 + "&scope=friends,photos,video,wall,groups,messages,docs,notifications,status,offline&response_type=token&v=" + ApiVersion;
@@ -46,6 +49,56 @@ namespace VKMetroW10M.Services
             return s;
         }
 
+        public static string CleanVkMarkup(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            return Regex.Replace(text, @"\[(?:club|id|public|event)\d+\|([^\]]+)\]", "$1");
+        }
+
+        public static bool HasCyrillic(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            foreach (char c in text)
+            {
+                if (c >= '\u0400' && c <= '\u04FF') return true;
+            }
+            return false;
+        }
+
+        public async Task<string> TranslateToEnglishAsync(string rawText)
+        {
+            string text = CleanVkMarkup(rawText);
+            if (string.IsNullOrWhiteSpace(text) || !HasCyrillic(text)) return text;
+            if (_translateCache.ContainsKey(text)) return _translateCache[text];
+            try
+            {
+                string chunk = text.Length > 1200 ? text.Substring(0, 1200) : text;
+                string url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q=" + Uri.EscapeDataString(chunk);
+                HttpResponseMessage resp = await _http.GetAsync(url);
+                if (!resp.IsSuccessStatusCode) return text;
+                string body = await resp.Content.ReadAsStringAsync();
+                JsonArray root;
+                if (!JsonArray.TryParse(body, out root) || root.Count == 0 || root[0].ValueType != JsonValueType.Array) return text;
+                JsonArray segments = root[0].GetArray();
+                StringBuilder sb = new StringBuilder();
+                foreach (IJsonValue seg in segments)
+                {
+                    if (seg.ValueType == JsonValueType.Array && seg.GetArray().Count > 0 && seg.GetArray()[0].ValueType == JsonValueType.String)
+                    {
+                        sb.Append(seg.GetArray()[0].GetString());
+                    }
+                }
+                string translated = sb.ToString().Trim();
+                if (!string.IsNullOrEmpty(translated))
+                {
+                    _translateCache[text] = translated;
+                    return translated;
+                }
+            }
+            catch { }
+            return text;
+        }
+
         private async Task<IJsonValue> CallAsync(string method, Dictionary<string, string> args)
         {
             if (string.IsNullOrWhiteSpace(_token)) throw new Exception("Not signed in. Paste your VK token in Settings.");
@@ -58,6 +111,7 @@ namespace VKMetroW10M.Services
                 }
             }
             form.Add(new KeyValuePair<string, string>("access_token", _token));
+            form.Add(new KeyValuePair<string, string>("lang", "en"));
             form.Add(new KeyValuePair<string, string>("v", ApiVersion));
 
             HttpResponseMessage resp = await _http.PostAsync(ApiBase + method, new FormUrlEncodedContent(form));
@@ -100,6 +154,28 @@ namespace VKMetroW10M.Services
         public async Task SetOnlineAsync()
         {
             await CallAsync("account.setOnline", null);
+        }
+
+        public async Task<Tuple<List<VkPost>, string>> GetNewsfeedByModeAsync(string mode, string startFrom, int count)
+        {
+            string method = mode == "recommended" ? "newsfeed.getRecommended" : "newsfeed.get";
+            Dictionary<string, string> args = new Dictionary<string, string> { { "count", count.ToString() } };
+            if (mode == "photos") args["filters"] = "photo,wall_photo";
+            else if (mode != "recommended") args["filters"] = "post";
+            if (!string.IsNullOrWhiteSpace(startFrom)) args["start_from"] = startFrom;
+            IJsonValue val = await CallAsync(method, args);
+            JsonObject obj = val.GetObject();
+            Dictionary<long, Tuple<string, string>> authors = BuildAuthorMap(obj);
+            List<VkPost> posts = new List<VkPost>();
+            if (obj.ContainsKey("items") && obj["items"].ValueType == JsonValueType.Array)
+            {
+                foreach (IJsonValue iv in obj["items"].GetArray())
+                {
+                    if (iv.ValueType != JsonValueType.Object) continue;
+                    posts.Add(ParsePost(iv.GetObject(), authors));
+                }
+            }
+            return Tuple.Create(posts, GetStr(obj, "next_from"));
         }
 
         public async Task<Tuple<List<VkPost>, string>> GetNewsfeedAsync(string startFrom, int count)
@@ -404,7 +480,7 @@ namespace VKMetroW10M.Services
             IJsonValue val = await CallAsync("friends.get", new Dictionary<string, string>
             {
                 { "order", "hints" },
-                { "fields", "photo_100,online,status,city" },
+                { "fields", "photo_100,online,status,city,bdate" },
                 { "count", count.ToString() }
             });
             return ParseUsersFromResponse(val);
@@ -485,7 +561,7 @@ namespace VKMetroW10M.Services
                     if (o.ContainsKey("files") && o["files"].ValueType == JsonValueType.Object)
                     {
                         JsonObject f = o["files"].GetObject();
-                        string[] keys = { "mp4_720", "mp4_480", "mp4_360", "mp4_240", "hls" };
+                        string[] keys = { "mp4_2160", "mp4_1440", "mp4_1080", "hls", "mp4_720", "mp4_480", "mp4_360", "mp4_240" };
                         foreach (string k in keys)
                         {
                             string u = GetStr(f, k);
@@ -496,6 +572,138 @@ namespace VKMetroW10M.Services
                 }
             }
             return list;
+        }
+
+        public async Task<List<VkAlbum>> GetVideoAlbumsAsync(int count)
+        {
+            IJsonValue val = await CallAsync("video.getAlbums", new Dictionary<string, string>
+            {
+                { "count", count.ToString() }
+            });
+            List<VkAlbum> list = new List<VkAlbum>();
+            if (val.ValueType != JsonValueType.Object) return list;
+            JsonObject obj = val.GetObject();
+            if (obj.ContainsKey("items") && obj["items"].ValueType == JsonValueType.Array)
+            {
+                foreach (IJsonValue iv in obj["items"].GetArray())
+                {
+                    if (iv.ValueType != JsonValueType.Object) continue;
+                    JsonObject o = iv.GetObject();
+                    list.Add(new VkAlbum
+                    {
+                        Id = GetLong(o, "id"),
+                        Title = GetStr(o, "title"),
+                        Size = GetInt(o, "count")
+                    });
+                }
+            }
+            return list;
+        }
+
+        public async Task<List<VkVideo>> GetVideosByAlbumAsync(long albumId, int count)
+        {
+            Dictionary<string, string> args = new Dictionary<string, string> { { "count", count.ToString() } };
+            if (albumId != 0) args["album_id"] = albumId.ToString();
+            IJsonValue val = await CallAsync("video.get", args);
+            JsonObject obj = val.GetObject();
+            List<VkVideo> list = new List<VkVideo>();
+            if (obj.ContainsKey("items") && obj["items"].ValueType == JsonValueType.Array)
+            {
+                foreach (IJsonValue iv in obj["items"].GetArray())
+                {
+                    if (iv.ValueType != JsonValueType.Object) continue;
+                    JsonObject o = iv.GetObject();
+                    VkVideo v = new VkVideo
+                    {
+                        OwnerId = GetLong(o, "owner_id"),
+                        VideoId = GetLong(o, "id"),
+                        Title = GetStr(o, "title"),
+                        PlayerUrl = GetStr(o, "player"),
+                        DurationSec = GetInt(o, "duration"),
+                        Views = GetInt(o, "views")
+                    };
+                    if (o.ContainsKey("image") && o["image"].ValueType == JsonValueType.Array)
+                    {
+                        JsonArray imgs = o["image"].GetArray();
+                        if (imgs.Count > 0 && imgs[imgs.Count - 1].ValueType == JsonValueType.Object)
+                            v.ThumbUrl = GetStr(imgs[imgs.Count - 1].GetObject(), "url");
+                    }
+                    if (o.ContainsKey("files") && o["files"].ValueType == JsonValueType.Object)
+                    {
+                        JsonObject f = o["files"].GetObject();
+                        string[] keys = { "mp4_2160", "mp4_1440", "mp4_1080", "hls", "mp4_720", "mp4_480", "mp4_360", "mp4_240" };
+                        foreach (string k in keys) { string u = GetStr(f, k); if (!string.IsNullOrWhiteSpace(u)) { v.DirectMp4Url = u; break; } }
+                    }
+                    list.Add(v);
+                }
+            }
+            return list;
+        }
+
+        public async Task<VkVideo> GetSingleVideoAsync(long ownerId, long videoId)
+        {
+            IJsonValue val = await CallAsync("video.get", new Dictionary<string, string>
+            {
+                { "videos", ownerId + "_" + videoId }
+            });
+            JsonObject obj = val.GetObject();
+            if (obj.ContainsKey("items") && obj["items"].ValueType == JsonValueType.Array && obj["items"].GetArray().Count > 0)
+            {
+                JsonObject o = obj["items"].GetArray()[0].GetObject();
+                VkVideo v = new VkVideo
+                {
+                    OwnerId = GetLong(o, "owner_id"),
+                    VideoId = GetLong(o, "id"),
+                    Title = GetStr(o, "title"),
+                    PlayerUrl = GetStr(o, "player"),
+                    DurationSec = GetInt(o, "duration"),
+                    Views = GetInt(o, "views")
+                };
+                if (o.ContainsKey("files") && o["files"].ValueType == JsonValueType.Object)
+                {
+                    JsonObject f = o["files"].GetObject();
+                    string[] keys = { "mp4_2160", "mp4_1440", "mp4_1080", "hls", "mp4_720", "mp4_480", "mp4_360", "mp4_240" };
+                    foreach (string k in keys) { string u = GetStr(f, k); if (!string.IsNullOrWhiteSpace(u)) { v.DirectMp4Url = u; break; } }
+                }
+                return v;
+            }
+            return null;
+        }
+
+        public async Task IgnoreNewsSourceAsync(long ownerId, long postId)
+        {
+            await CallAsync("newsfeed.ignoreItem", new Dictionary<string, string>
+            {
+                { "type", "wall" },
+                { "owner_id", ownerId.ToString() },
+                { "item_id", postId.ToString() }
+            });
+        }
+
+        public async Task<List<VkUser>> GetBannedUsersAsync(int count)
+        {
+            IJsonValue val = await CallAsync("account.getBanned", new Dictionary<string, string> { { "count", count.ToString() } });
+            List<VkUser> list = new List<VkUser>();
+            if (val.ValueType != JsonValueType.Object) return list;
+            JsonObject obj = val.GetObject();
+            if (obj.ContainsKey("profiles") && obj["profiles"].ValueType == JsonValueType.Array)
+            {
+                foreach (IJsonValue iv in obj["profiles"].GetArray())
+                {
+                    if (iv.ValueType == JsonValueType.Object) list.Add(ParseUser(iv.GetObject()));
+                }
+            }
+            return list;
+        }
+
+        public async Task BanUserAsync(long ownerId)
+        {
+            await CallAsync("account.ban", new Dictionary<string, string> { { "owner_id", ownerId.ToString() } });
+        }
+
+        public async Task UnbanUserAsync(long ownerId)
+        {
+            await CallAsync("account.unban", new Dictionary<string, string> { { "owner_id", ownerId.ToString() } });
         }
 
         public async Task<List<VkAlbum>> GetPhotoAlbumsAsync(int count)
@@ -683,7 +891,7 @@ namespace VKMetroW10M.Services
             IJsonValue val = await CallAsync("users.search", new Dictionary<string, string>
             {
                 { "q", query },
-                { "fields", "photo_100,online,status,city" },
+                { "fields", "photo_100,online,status,city,bdate" },
                 { "count", count.ToString() }
             });
             return ParseUsersFromResponse(val);
@@ -719,7 +927,8 @@ namespace VKMetroW10M.Services
                 PhotoUrl = GetStr(o, "photo_100"),
                 IsOnline = GetInt(o, "online") == 1,
                 Status = GetStr(o, "status"),
-                City = city
+                City = city,
+                BDate = GetStr(o, "bdate")
             };
         }
 
@@ -811,7 +1020,17 @@ namespace VKMetroW10M.Services
                     {
                         JsonObject vo = att["video"].GetObject();
                         p.VideoTitle = GetStr(vo, "title");
-                        p.VideoPlayerUrl = "https://vk.com/video" + GetLong(vo, "owner_id") + "_" + GetLong(vo, "id");
+                        p.VideoOwnerId = GetLong(vo, "owner_id");
+                        p.VideoId = GetLong(vo, "id");
+                        p.VideoPlayerUrl = "https://vk.com/video" + p.VideoOwnerId + "_" + p.VideoId;
+                    }
+                    else if (type == "audio" && att.ContainsKey("audio") && att["audio"].ValueType == JsonValueType.Object)
+                    {
+                        JsonObject ao = att["audio"].GetObject();
+                        string artist = GetStr(ao, "artist");
+                        string title = GetStr(ao, "title");
+                        p.AudioTitle = (artist + " - " + title).Trim(' ', '-');
+                        p.AudioUrl = GetStr(ao, "url");
                     }
                 }
             }

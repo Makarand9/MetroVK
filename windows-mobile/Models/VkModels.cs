@@ -9,7 +9,9 @@ namespace VKMetroW10M.Models
         public string UserId { get; set; } = "";
         public string UserName { get; set; } = "";
         public string UserStatus { get; set; } = "";
-        public string CustomAppId { get; set; } = "6121396";
+        public string CustomAppId { get; set; } = "4083558";
+        public string PostDraft { get; set; } = "";
+        public bool LightTheme { get; set; } = false;
     }
 
     public class VkUser
@@ -20,6 +22,7 @@ namespace VKMetroW10M.Models
         public bool IsOnline { get; set; }
         public string Status { get; set; } = "";
         public string City { get; set; } = "";
+        public string BDate { get; set; } = "";
     }
 
     public class VkPost
@@ -33,6 +36,10 @@ namespace VKMetroW10M.Models
         public List<string> PhotoUrls { get; set; } = new List<string>();
         public string VideoTitle { get; set; } = "";
         public string VideoPlayerUrl { get; set; } = "";
+        public long VideoOwnerId { get; set; }
+        public long VideoId { get; set; }
+        public string AudioTitle { get; set; } = "";
+        public string AudioUrl { get; set; } = "";
         public int LikesCount { get; set; }
         public bool UserLiked { get; set; }
         public int CommentsCount { get; set; }

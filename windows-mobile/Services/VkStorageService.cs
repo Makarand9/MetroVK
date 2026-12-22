@@ -29,10 +29,12 @@ namespace VKMetroW10M.Services
                 if (string.IsNullOrWhiteSpace(raw)) return;
                 JsonObject jo = JsonObject.Parse(raw);
                 Settings.AccessToken = GetStr(jo, "accessToken", string.Empty);
-                Settings.CustomAppId = GetStr(jo, "customAppId", "6121396");
+                Settings.CustomAppId = GetStr(jo, "customAppId", "4083558");
                 Settings.UserId = GetStr(jo, "userId", string.Empty);
                 Settings.UserName = GetStr(jo, "userName", string.Empty);
                 Settings.UserStatus = GetStr(jo, "userStatus", string.Empty);
+                Settings.PostDraft = GetStr(jo, "postDraft", string.Empty);
+                Settings.LightTheme = GetStr(jo, "lightTheme", "0") == "1";
             }
             catch { }
         }
@@ -43,10 +45,12 @@ namespace VKMetroW10M.Services
             {
                 JsonObject jo = new JsonObject();
                 jo["accessToken"] = JsonValue.CreateStringValue(Settings.AccessToken ?? string.Empty);
-                jo["customAppId"] = JsonValue.CreateStringValue(Settings.CustomAppId ?? "6121396");
+                jo["customAppId"] = JsonValue.CreateStringValue(Settings.CustomAppId ?? "4083558");
                 jo["userId"] = JsonValue.CreateStringValue(Settings.UserId ?? string.Empty);
                 jo["userName"] = JsonValue.CreateStringValue(Settings.UserName ?? string.Empty);
                 jo["userStatus"] = JsonValue.CreateStringValue(Settings.UserStatus ?? string.Empty);
+                jo["postDraft"] = JsonValue.CreateStringValue(Settings.PostDraft ?? string.Empty);
+                jo["lightTheme"] = JsonValue.CreateStringValue(Settings.LightTheme ? "1" : "0");
 
                 StorageFolder folder = ApplicationData.Current.LocalFolder;
                 StorageFile tmp = await folder.CreateFileAsync(FileName + ".tmp", CreationCollisionOption.ReplaceExisting);
