@@ -75,7 +75,7 @@ namespace VKMetroW10M
                 _api.SetToken(_storage.Settings.AccessToken);
                 HeaderUserTxt.Text = _storage.Settings.UserName ?? "";
                 AccountStatusTxt.Text = "Signed in as " + (_storage.Settings.UserName ?? "VK User");
-                Log("VK Metro v0.0.2.8 ready.");
+                Log("VK Metro v0.0.2.9 ready.");
                 await LoadActivePivotAsync();
                 if (!_storage.Settings.InvisibleMode)
                 {
@@ -84,7 +84,7 @@ namespace VKMetroW10M
             }
             else
             {
-                Log("VK Metro v0.0.2.8 ready. Sign in on settings.");
+                Log("VK Metro v0.0.2.9 ready. Sign in on settings.");
                 MainPivot.SelectedIndex = 10;
             }
         }
@@ -1207,13 +1207,7 @@ namespace VKMetroW10M
             CommentInputBar.Visibility = Visibility.Collapsed;
             DetailOverlay.Visibility = Visibility.Visible;
             DetailHost.Children.Add(new TextBlock { Text = "VK METRO FOR WINDOWS 10 MOBILE", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 0, 0, 8) });
-            DetailHost.Children.Add(new TextBlock { Text = "1. Sign-in: Use VFeed (App ID 4083558) on vkhost.github.io for full feed, photos, docs, alerts, groups, friends, and search access.
-
-2. IP Match: If you sign in on another phone, connect your Lumia through Every Proxy (port 8080) so VK sees the same IP address.
-
-3. Translation: Cyrillic post text and community names are automatically translated to English.
-
-4. VK Server Limits: VK restricts private messages and VK Music audio streams to official VK-approved apps; videos play directly inside VK Metro via MediaElement or the in-app WebView player.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap });
+            DetailHost.Children.Add(new TextBlock { Text = "1. Sign-in: Use VFeed (App ID 4083558) on vkhost.github.io for full feed, photos, docs, alerts, groups, friends, and search access.\n\n2. IP Match: If you sign in on another phone, connect your Lumia through Every Proxy (port 8080) so VK sees the same IP address.\n\n3. Translation: Cyrillic post text and community names are automatically translated to English.\n\n4. VK Server Limits: VK restricts private messages and VK Music audio streams to official VK-approved apps; videos play directly inside VK Metro via MediaElement or the in-app WebView player.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap });
         }
 
         private void JumpSearchBtn_Click(object sender, RoutedEventArgs e) { MainPivot.SelectedIndex = 9; }
