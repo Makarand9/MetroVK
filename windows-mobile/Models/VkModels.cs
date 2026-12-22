@@ -145,4 +145,30 @@ namespace VKMetroW10M.Models
         public long DateUnix { get; set; }
         public string Summary { get; set; } = "";
     }
+
+    public class VkSavedAccount
+    {
+        public string UserId { get; set; } = "";
+        public string UserName { get; set; } = "";
+        public string AccessToken { get; set; } = "";
+        public string AppId { get; set; } = "4083558";
+    }
+
+    public class VkPoll
+    {
+        public long OwnerId { get; set; }
+        public long PollId { get; set; }
+        public string Question { get; set; } = "";
+        public int Votes { get; set; }
+        public long SelectedAnswerId { get; set; }
+        public List<VkPollAnswer> Answers { get; set; } = new List<VkPollAnswer>();
+    }
+
+    public class VkPollAnswer
+    {
+        public long Id { get; set; }
+        public string Text { get; set; } = "";
+        public int Votes { get; set; }
+        public double Rate { get; set; }
+    }
 }

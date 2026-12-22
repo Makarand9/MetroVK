@@ -75,7 +75,7 @@ namespace VKMetroW10M
                 _api.SetToken(_storage.Settings.AccessToken);
                 HeaderUserTxt.Text = _storage.Settings.UserName ?? "";
                 AccountStatusTxt.Text = "Signed in as " + (_storage.Settings.UserName ?? "VK User");
-                Log("VK Metro v0.0.2.9 ready.");
+                Log("VK Metro v0.0.2.10 ready.");
                 await LoadActivePivotAsync();
                 if (!_storage.Settings.InvisibleMode)
                 {
@@ -84,7 +84,7 @@ namespace VKMetroW10M
             }
             else
             {
-                Log("VK Metro v0.0.2.9 ready. Sign in on settings.");
+                Log("VK Metro v0.0.2.10 ready. Sign in on settings.");
                 MainPivot.SelectedIndex = 10;
             }
         }
@@ -1393,6 +1393,19 @@ namespace VKMetroW10M
                 }
             }
             return false;
+        }
+
+        private async void AutoTranslateBlockAsync(TextBlock target, string originalText)
+        {
+            try
+            {
+                string en = await _api.TranslateToEnglishAsync(originalText);
+                if (!string.IsNullOrWhiteSpace(en) && en != originalText)
+                {
+                    target.Text = en;
+                }
+            }
+            catch { }
         }
 
         private async void AutoTranslateWithToggleAsync(TextBlock target, Button toggleBtn, string originalText)
