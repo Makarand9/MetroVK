@@ -8,7 +8,7 @@ namespace VKMetroW10M.Services
 {
     public class VkStorageService
     {
-        private const string FileName = "vk_metro_settings_v1.json";
+        private const string FileName = "vk_metro_settings_v2.json";
         public VkSettings Settings { get; private set; }
 
         public VkStorageService()
@@ -29,11 +29,10 @@ namespace VKMetroW10M.Services
                 if (string.IsNullOrWhiteSpace(raw)) return;
                 JsonObject jo = JsonObject.Parse(raw);
                 Settings.AccessToken = GetStr(jo, "accessToken", string.Empty);
-                Settings.AppId = GetStr(jo, "appId", "6121396");
+                Settings.CustomAppId = GetStr(jo, "customAppId", "6121396");
                 Settings.UserId = GetStr(jo, "userId", string.Empty);
                 Settings.UserName = GetStr(jo, "userName", string.Empty);
-                Settings.UserPhotoUrl = GetStr(jo, "userPhotoUrl", string.Empty);
-                Settings.Theme = GetStr(jo, "theme", "AMOLED VK Blue");
+                Settings.UserStatus = GetStr(jo, "userStatus", string.Empty);
             }
             catch { }
         }
@@ -44,11 +43,10 @@ namespace VKMetroW10M.Services
             {
                 JsonObject jo = new JsonObject();
                 jo["accessToken"] = JsonValue.CreateStringValue(Settings.AccessToken ?? string.Empty);
-                jo["appId"] = JsonValue.CreateStringValue(Settings.AppId ?? "6121396");
+                jo["customAppId"] = JsonValue.CreateStringValue(Settings.CustomAppId ?? "6121396");
                 jo["userId"] = JsonValue.CreateStringValue(Settings.UserId ?? string.Empty);
                 jo["userName"] = JsonValue.CreateStringValue(Settings.UserName ?? string.Empty);
-                jo["userPhotoUrl"] = JsonValue.CreateStringValue(Settings.UserPhotoUrl ?? string.Empty);
-                jo["theme"] = JsonValue.CreateStringValue(Settings.Theme ?? "AMOLED VK Blue");
+                jo["userStatus"] = JsonValue.CreateStringValue(Settings.UserStatus ?? string.Empty);
 
                 StorageFolder folder = ApplicationData.Current.LocalFolder;
                 StorageFile tmp = await folder.CreateFileAsync(FileName + ".tmp", CreationCollisionOption.ReplaceExisting);
@@ -56,15 +54,6 @@ namespace VKMetroW10M.Services
                 await tmp.RenameAsync(FileName, NameCollisionOption.ReplaceExisting);
             }
             catch { }
-        }
-
-        public async Task ClearAsync()
-        {
-            Settings.AccessToken = string.Empty;
-            Settings.UserId = string.Empty;
-            Settings.UserName = string.Empty;
-            Settings.UserPhotoUrl = string.Empty;
-            await SaveAsync();
         }
 
         private static string GetStr(JsonObject jo, string key, string defVal)
