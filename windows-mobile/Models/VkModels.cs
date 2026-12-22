@@ -1,0 +1,131 @@
+using System;
+using System.Collections.Generic;
+
+namespace VKMetroW10M.Models
+{
+    public class VkSettings
+    {
+        public string AccessToken { get; set; } = "";
+        public string UserId { get; set; } = "";
+        public string UserName { get; set; } = "";
+        public string UserStatus { get; set; } = "";
+        public string CustomAppId { get; set; } = "6121396";
+    }
+
+    public class VkUser
+    {
+        public long Id { get; set; }
+        public string Name { get; set; } = "";
+        public string PhotoUrl { get; set; } = "";
+        public bool IsOnline { get; set; }
+        public string Status { get; set; } = "";
+        public string City { get; set; } = "";
+    }
+
+    public class VkPost
+    {
+        public long OwnerId { get; set; }
+        public long PostId { get; set; }
+        public string AuthorName { get; set; } = "";
+        public string AuthorPhoto { get; set; } = "";
+        public long DateUnix { get; set; }
+        public string Text { get; set; } = "";
+        public List<string> PhotoUrls { get; set; } = new List<string>();
+        public string VideoTitle { get; set; } = "";
+        public string VideoPlayerUrl { get; set; } = "";
+        public int LikesCount { get; set; }
+        public bool UserLiked { get; set; }
+        public int CommentsCount { get; set; }
+        public int RepostsCount { get; set; }
+        public int ViewsCount { get; set; }
+    }
+
+    public class VkComment
+    {
+        public long Id { get; set; }
+        public long FromId { get; set; }
+        public string AuthorName { get; set; } = "";
+        public long DateUnix { get; set; }
+        public string Text { get; set; } = "";
+    }
+
+    public class VkConversation
+    {
+        public long PeerId { get; set; }
+        public string Title { get; set; } = "";
+        public string PhotoUrl { get; set; } = "";
+        public string LastText { get; set; } = "";
+        public long LastDateUnix { get; set; }
+        public int UnreadCount { get; set; }
+        public bool IsOnline { get; set; }
+    }
+
+    public class VkMessage
+    {
+        public long Id { get; set; }
+        public long FromId { get; set; }
+        public string SenderName { get; set; } = "";
+        public bool IsOutgoing { get; set; }
+        public string Text { get; set; } = "";
+        public string AttachmentSummary { get; set; } = "";
+        public long DateUnix { get; set; }
+    }
+
+    public class VkVideo
+    {
+        public long OwnerId { get; set; }
+        public long VideoId { get; set; }
+        public string Title { get; set; } = "";
+        public string ThumbUrl { get; set; } = "";
+        public string PlayerUrl { get; set; } = "";
+        public string DirectMp4Url { get; set; } = "";
+        public int DurationSec { get; set; }
+        public int Views { get; set; }
+    }
+
+    public class VkPhoto
+    {
+        public long OwnerId { get; set; }
+        public long PhotoId { get; set; }
+        public string ThumbUrl { get; set; } = "";
+        public string FullUrl { get; set; } = "";
+        public string Caption { get; set; } = "";
+        public long DateUnix { get; set; }
+    }
+
+    public class VkAlbum
+    {
+        public long Id { get; set; }
+        public string Title { get; set; } = "";
+        public int Size { get; set; }
+        public string ThumbUrl { get; set; } = "";
+    }
+
+    public class VkGroup
+    {
+        public long Id { get; set; }
+        public string Name { get; set; } = "";
+        public string ScreenName { get; set; } = "";
+        public string PhotoUrl { get; set; } = "";
+        public int MembersCount { get; set; }
+        public bool IsMember { get; set; }
+    }
+
+    public class VkDoc
+    {
+        public long Id { get; set; }
+        public long OwnerId { get; set; }
+        public string Title { get; set; } = "";
+        public string Ext { get; set; } = "";
+        public long SizeBytes { get; set; }
+        public string Url { get; set; } = "";
+        public long DateUnix { get; set; }
+    }
+
+    public class VkNotification
+    {
+        public string Type { get; set; } = "";
+        public long DateUnix { get; set; }
+        public string Summary { get; set; } = "";
+    }
+}
