@@ -187,13 +187,14 @@
             <PivotItem Header="settings">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="2,6,2,32">
-                        <TextBlock Text="ACCOUNT" FontSize="11" FontWeight="SemiBold" CharacterSpacing="140" Foreground="#0077FF" Margin="0,0,0,6" />
+                        <TextBlock Text="ACCOUNT  •  VK METRO v0.0.2.12" FontSize="11" FontWeight="SemiBold" CharacterSpacing="140" Foreground="#0077FF" Margin="0,0,0,6" />
                         <TextBlock x:Name="AccountStatusTxt" Text="Not signed in." FontSize="15" FontWeight="Light" Foreground="#FFFFFF" Margin="0,0,0,10" TextWrapping="Wrap" />
 
                         <TextBlock Text="SIGN IN WITH PHONE / EMAIL &amp; PASSWORD" FontSize="11" FontWeight="SemiBold" CharacterSpacing="120" Foreground="#0077FF" Margin="0,2,0,6" />
                         <TextBox x:Name="LoginUserBox" PlaceholderText="mobile number (+91...) or email" Background="#000000" Foreground="#FFFFFF" BorderBrush="#444444" BorderThickness="2" Margin="0,0,0,8" />
                         <PasswordBox x:Name="LoginPassBox" PlaceholderText="vk password" Background="#000000" Foreground="#FFFFFF" BorderBrush="#444444" BorderThickness="2" Margin="0,0,0,8" />
-                        <PasswordBox x:Name="AppSecretBox" PlaceholderText="optional: own vk app client_secret" Background="#000000" Foreground="#FFFFFF" BorderBrush="#333333" BorderThickness="2" Margin="0,0,0,8" />
+                        <PasswordBox x:Name="AppSecretBox" PlaceholderText="optional: own vk app client_secret" Background="#000000" Foreground="#FFFFFF" BorderBrush="#333333" BorderThickness="2" Margin="0,0,0,4" />
+                        <TextBlock Text="2FA (SMS/App/Push) &amp; Captcha prompts appear automatically below when VK requests them." FontSize="11" Foreground="#777777" TextWrapping="Wrap" Margin="0,0,0,8" />
 
                         <StackPanel x:Name="Login2FaPanel" Visibility="Collapsed" Margin="0,0,0,8">
                             <TextBlock x:Name="Login2FaHintTxt" Text="enter 2fa code (sms / push / app)" FontSize="12" Foreground="#0077FF" TextWrapping="Wrap" Margin="0,0,0,4" />

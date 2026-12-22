@@ -21,7 +21,7 @@ namespace VKMetroW10M.Services
         {
             _http = new HttpClient();
             _http.Timeout = TimeSpan.FromSeconds(25);
-            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "VKMetroW10M/0.0.2.11 (Windows 10 Mobile)");
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "VKMetroW10M/0.0.2.12 (Windows 10 Mobile)");
         }
 
         public void SetToken(string token) { _token = token != null ? token.Trim() : ""; }
@@ -320,13 +320,14 @@ namespace VKMetroW10M.Services
             return combined;
         }
 
-        public async Task<List<VkPost>> GetWallAsync(long ownerId, int count)
+        public async Task<List<VkPost>> GetWallAsync(long ownerId, int count, int offset = 0)
         {
             IJsonValue val = await CallAsync("wall.get", new Dictionary<string, string>
             {
                 { "owner_id", ownerId.ToString() },
                 { "extended", "1" },
-                { "count", count.ToString() }
+                { "count", count.ToString() },
+                { "offset", offset.ToString() }
             });
             JsonObject obj = val.GetObject();
             Dictionary<long, Tuple<string, string>> authors = BuildAuthorMap(obj);

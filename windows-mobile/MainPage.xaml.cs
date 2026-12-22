@@ -77,7 +77,7 @@ namespace VKMetroW10M
                 _api.SetToken(_storage.Settings.AccessToken);
                 HeaderUserTxt.Text = _storage.Settings.UserName ?? "";
                 AccountStatusTxt.Text = "Signed in as " + (_storage.Settings.UserName ?? "VK User");
-                Log("VK Metro v0.0.2.11 ready.");
+                Log("VK Metro v0.0.2.12 ready.");
                 await LoadActivePivotAsync();
                 if (!_storage.Settings.InvisibleMode)
                 {
@@ -86,7 +86,7 @@ namespace VKMetroW10M
             }
             else
             {
-                Log("VK Metro v0.0.2.11 ready. Sign in on settings.");
+                Log("VK Metro v0.0.2.12 ready. Sign in on settings.");
                 MainPivot.SelectedIndex = 10;
             }
         }
@@ -477,7 +477,7 @@ namespace VKMetroW10M
             BusyRing.IsActive = true;
             try
             {
-                List<VkComment> list = await _api.GetCommentsAsync(p.OwnerId, p.PostId, 40);
+                List<VkComment> list = await _api.GetCommentsAsync(p.OwnerId, p.PostId, 100);
                 if (list.Count == 0) DetailHost.Children.Add(new TextBlock { Text = "No comments yet.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = SubBrush });
                 foreach (VkComment c in list)
                 {
@@ -623,7 +623,7 @@ namespace VKMetroW10M
                 FriendsHost.Children.Clear();
                 if (_friendsMode == "requests")
                 {
-                    List<VkUser> reqs = await _api.GetFriendRequestsAsync(30);
+                    List<VkUser> reqs = await _api.GetFriendRequestsAsync(100);
                     if (reqs.Count == 0) FriendsHost.Children.Add(new TextBlock { Text = "No incoming friend requests.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = SubBrush });
                     foreach (VkUser u in reqs)
                     {
@@ -653,7 +653,7 @@ namespace VKMetroW10M
                     return;
                 }
 
-                _cachedFriends = await _api.GetFriendsAsync(80);
+                _cachedFriends = await _api.GetFriendsAsync(500);
                 if (_friendsMode == "birthdays")
                 {
                     List<VkUser> bdays = _cachedFriends.Where(x => !string.IsNullOrWhiteSpace(x.BDate)).ToList();
@@ -720,7 +720,7 @@ namespace VKMetroW10M
                     VideoAlbumsHost.Children.Add(allVBtn);
                     try
                     {
-                        List<VkAlbum> vAlbums = await _api.GetVideoAlbumsAsync(15);
+                        List<VkAlbum> vAlbums = await _api.GetVideoAlbumsAsync(50);
                         foreach (VkAlbum a in vAlbums)
                         {
                             Button ab = new Button { Background = new SolidColorBrush(Colors.Transparent), BorderBrush = LineBrush, BorderThickness = new Thickness(2), Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 8, 0), Content = new TextBlock { Text = a.Title + " (" + a.Size + ")", FontSize = 12, Foreground = WhiteBrush } };
@@ -731,7 +731,7 @@ namespace VKMetroW10M
                     catch { }
                 }
                 VideosHost.Children.Clear();
-                List<VkVideo> vids = (string.IsNullOrWhiteSpace(query) && albumId != 0) ? await _api.GetVideosByAlbumAsync(albumId, 25) : await _api.GetVideosAsync(query, 25, _videoFilterMode);
+                List<VkVideo> vids = (string.IsNullOrWhiteSpace(query) && albumId != 0) ? await _api.GetVideosByAlbumAsync(albumId, 100) : await _api.GetVideosAsync(query, 100, _videoFilterMode);
                 foreach (VkVideo v in vids)
                 {
                     StackPanel sp = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
@@ -829,7 +829,7 @@ namespace VKMetroW10M
             {
                 if (AlbumsHost.Children.Count == 0)
                 {
-                    List<VkAlbum> albums = await _api.GetPhotoAlbumsAsync(15);
+                    List<VkAlbum> albums = await _api.GetPhotoAlbumsAsync(50);
                     Button allBtn = new Button { Background = AccentBrush, BorderThickness = new Thickness(0), Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 8, 0), Content = new TextBlock { Text = "all photos", FontSize = 12, Foreground = WhiteBrush } };
                     allBtn.Click += async (s, ev) => await LoadPhotosAndAlbumsAsync(0);
                     AlbumsHost.Children.Add(allBtn);
@@ -842,7 +842,7 @@ namespace VKMetroW10M
                 }
 
                 PhotosHost.Children.Clear();
-                List<VkPhoto> photos = await _api.GetPhotosAsync(albumId, 40);
+                List<VkPhoto> photos = await _api.GetPhotosAsync(albumId, 100);
                 for (int i = 0; i < photos.Count; i += 2)
                 {
                     Grid row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
@@ -908,7 +908,7 @@ namespace VKMetroW10M
             try
             {
                 GroupsHost.Children.Clear();
-                List<VkGroup> groups = await _api.GetGroupsAsync(query, 35);
+                List<VkGroup> groups = await _api.GetGroupsAsync(query, 1000);
                 foreach (VkGroup g in groups)
                 {
                     Grid row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
@@ -984,7 +984,7 @@ namespace VKMetroW10M
                     try
                     {
                         wallPostsHost.Children.Clear();
-                        List<VkPost> found = string.IsNullOrWhiteSpace(q) ? await _api.GetWallAsync(-g.Id, 20) : await _api.SearchWallAsync(-g.Id, q, 20);
+                        List<VkPost> found = string.IsNullOrWhiteSpace(q) ? await _api.GetWallAsync(-g.Id, 50) : await _api.SearchWallAsync(-g.Id, q, 50);
                         if (found.Count == 0) wallPostsHost.Children.Add(new TextBlock { Text = "No matching posts.", FontSize = 14, Foreground = SubBrush });
                         foreach (VkPost p in found) wallPostsHost.Children.Add(BuildPostBlock(p));
                     }
@@ -994,8 +994,27 @@ namespace VKMetroW10M
                 DetailHost.Children.Add(wsBar);
                 DetailHost.Children.Add(wallPostsHost);
 
-                List<VkPost> posts = await _api.GetWallAsync(-g.Id, 20);
+                List<VkPost> posts = await _api.GetWallAsync(-g.Id, 50, 0);
                 foreach (VkPost p in posts) wallPostsHost.Children.Add(BuildPostBlock(p));
+                int wallOffset = posts.Count;
+                if (posts.Count >= 50)
+                {
+                    Button moreWallBtn = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 10, 0, 10), Margin = new Thickness(0, 8, 0, 14), Content = new TextBlock { Text = "load more posts", FontSize = 13, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
+                    moreWallBtn.Click += async (s, ev) =>
+                    {
+                        BusyRing.IsActive = true;
+                        try
+                        {
+                            List<VkPost> more = await _api.GetWallAsync(-g.Id, 50, wallOffset);
+                            wallOffset += more.Count;
+                            foreach (VkPost mp in more) wallPostsHost.Children.Add(BuildPostBlock(mp));
+                            if (more.Count < 50) moreWallBtn.Visibility = Visibility.Collapsed;
+                        }
+                        catch (Exception ex) { ShowToast(ex.Message); }
+                        finally { BusyRing.IsActive = false; }
+                    };
+                    DetailHost.Children.Add(moreWallBtn);
+                }
             }
             catch (Exception ex) { ShowToast(ex.Message); }
             finally { BusyRing.IsActive = false; }
@@ -1007,7 +1026,7 @@ namespace VKMetroW10M
             try
             {
                 DocsHost.Children.Clear();
-                List<VkDoc> docs = await _api.GetDocsAsync(40);
+                List<VkDoc> docs = await _api.GetDocsAsync(200);
                 if (docs.Count == 0) DocsHost.Children.Add(new TextBlock { Text = "No documents found.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = SubBrush });
                 foreach (VkDoc d in docs)
                 {
@@ -1060,7 +1079,7 @@ namespace VKMetroW10M
             try
             {
                 FaveHost.Children.Clear();
-                List<VkPost> posts = await _api.GetFavePostsAsync(25);
+                List<VkPost> posts = await _api.GetFavePostsAsync(100);
                 if (posts.Count == 0) FaveHost.Children.Add(new TextBlock { Text = "No bookmarked posts.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = SubBrush });
                 foreach (VkPost p in posts) FaveHost.Children.Add(BuildPostBlock(p));
                 Log("Loaded " + posts.Count + " bookmarks.");
@@ -1075,7 +1094,7 @@ namespace VKMetroW10M
             try
             {
                 AlertsHost.Children.Clear();
-                List<VkNotification> alerts = await _api.GetNotificationsAsync(30);
+                List<VkNotification> alerts = await _api.GetNotificationsAsync(100);
                 if (alerts.Count == 0) AlertsHost.Children.Add(new TextBlock { Text = "No recent alerts.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = SubBrush });
                 foreach (VkNotification a in alerts)
                 {
@@ -1469,7 +1488,7 @@ namespace VKMetroW10M
                 DetailHost.Children.Add(new Border { Height = 1, Background = LineBrush, Margin = new Thickness(0, 0, 0, 12) });
                 DetailHost.Children.Add(new TextBlock { Text = "MY WALL", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 0, 0, 10) });
 
-                List<VkPost> posts = await _api.GetWallAsync(me.Id, 20);
+                List<VkPost> posts = await _api.GetWallAsync(me.Id, 50);
                 if (posts.Count == 0) DetailHost.Children.Add(new TextBlock { Text = "No posts on your wall yet.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = SubBrush });
                 foreach (VkPost p in posts) DetailHost.Children.Add(BuildPostBlock(p));
             }
