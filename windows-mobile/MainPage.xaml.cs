@@ -85,7 +85,7 @@ namespace VKMetroW10M
                 _api.SetToken(_storage.Settings.AccessToken);
                 HeaderUserTxt.Text = _storage.Settings.UserName ?? "";
                 AccountStatusTxt.Text = "Signed in as " + (_storage.Settings.UserName ?? "VK User");
-                Log("Metro VK v0.0.2.15 ready.");
+                Log("Metro VK v0.0.2.17 ready.");
                 await LoadActivePivotAsync();
                 if (!_storage.Settings.InvisibleMode)
                 {
@@ -94,7 +94,7 @@ namespace VKMetroW10M
             }
             else
             {
-                Log("Metro VK v0.0.2.15 ready. Sign in on settings.");
+                Log("Metro VK v0.0.2.17 ready. Sign in on settings.");
                 MainPivot.SelectedIndex = 11;
             }
         }
@@ -258,7 +258,23 @@ namespace VKMetroW10M
             hdrTxtSp.Children.Add(new TextBlock { Text = FormatUnix(p.DateUnix), FontSize = 11, Foreground = SubBrush, Margin = new Thickness(0, 1, 0, 0) });
             Grid.SetColumn(hdrTxtSp, 1);
             hdrGrid.Children.Add(hdrTxtSp);
-            sp.Children.Add(hdrGrid);
+            Button authorBtn = new Button
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Background = new SolidColorBrush(Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(0),
+                Content = hdrGrid
+            };
+            authorBtn.Click += async (s, ev) =>
+            {
+                if (p.OwnerId > 0)
+                    await OpenUserProfileAsync(new VkUser { Id = p.OwnerId, Name = cleanAuthor, PhotoUrl = p.AuthorPhoto });
+                else if (p.OwnerId < 0)
+                    await OpenGroupWallAsync(new VkGroup { Id = -p.OwnerId, Name = cleanAuthor, PhotoUrl = p.AuthorPhoto });
+            };
+            sp.Children.Add(authorBtn);
 
             TextBlock bodyTxt = null;
             if (!string.IsNullOrWhiteSpace(p.Text))
@@ -277,7 +293,23 @@ namespace VKMetroW10M
             {
                 Border qBorder = new Border { BorderBrush = AccentBrush, BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(10, 4, 0, 4), Margin = new Thickness(0, 2, 0, 8) };
                 StackPanel qSp = new StackPanel();
-                qSp.Children.Add(new TextBlock { Text = "reposted from " + VkApiService.CleanVkMarkup(p.RepostAuthorName), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 0, 0, 3) });
+                string cleanRepAuthor = VkApiService.CleanVkMarkup(p.RepostAuthorName);
+                Button repAuthorBtn = new Button
+                {
+                    Background = new SolidColorBrush(Colors.Transparent),
+                    BorderThickness = new Thickness(0),
+                    Padding = new Thickness(0, 0, 0, 3),
+                    HorizontalContentAlignment = HorizontalAlignment.Left,
+                    Content = new TextBlock { Text = "reposted from " + cleanRepAuthor, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush }
+                };
+                repAuthorBtn.Click += async (s, ev) =>
+                {
+                    if (p.RepostOwnerId > 0)
+                        await OpenUserProfileAsync(new VkUser { Id = p.RepostOwnerId, Name = cleanRepAuthor });
+                    else if (p.RepostOwnerId < 0)
+                        await OpenGroupWallAsync(new VkGroup { Id = -p.RepostOwnerId, Name = cleanRepAuthor });
+                };
+                qSp.Children.Add(repAuthorBtn);
                 if (!string.IsNullOrWhiteSpace(p.RepostText))
                 {
                     string qClean = VkApiService.CleanVkMarkup(p.RepostText);
@@ -482,7 +514,22 @@ namespace VKMetroW10M
                 Action<VkComment> addComm = (c) =>
                 {
                     StackPanel row = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
-                    row.Children.Add(new TextBlock { Text = c.AuthorName + "  " + FormatUnix(c.DateUnix), FontSize = 12, Foreground = AccentBrush });
+                    Button cAuthorBtn = new Button
+                    {
+                        Background = new SolidColorBrush(Colors.Transparent),
+                        BorderThickness = new Thickness(0),
+                        Padding = new Thickness(0),
+                        HorizontalContentAlignment = HorizontalAlignment.Left,
+                        Content = new TextBlock { Text = c.AuthorName + "  " + FormatUnix(c.DateUnix), FontSize = 12, Foreground = AccentBrush }
+                    };
+                    cAuthorBtn.Click += async (s, ev) =>
+                    {
+                        if (c.FromId > 0)
+                            await OpenUserProfileAsync(new VkUser { Id = c.FromId, Name = c.AuthorName });
+                        else if (c.FromId < 0)
+                            await OpenGroupWallAsync(new VkGroup { Id = -c.FromId, Name = c.AuthorName });
+                    };
+                    row.Children.Add(cAuthorBtn);
                     row.Children.Add(new TextBlock { Text = c.Text, FontSize = 14, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 8) });
                     row.Children.Add(new Border { Height = 1, Background = LineBrush });
                     commListHost.Children.Add(row);
@@ -653,10 +700,20 @@ namespace VKMetroW10M
                         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                         StackPanel info = new StackPanel();
-                        info.Children.Add(new TextBlock { Text = u.Name, FontSize = 16, FontWeight = FontWeights.Light, Foreground = WhiteBrush });
+                        info.Children.Add(new TextBlock { Text = u.Name, FontSize = 16, FontWeight = FontWeights.Light, Foreground = WhiteBrush, TextTrimming = TextTrimming.CharacterEllipsis });
                         info.Children.Add(new TextBlock { Text = u.City, FontSize = 12, Foreground = SubBrush });
-                        Grid.SetColumn(info, 0);
-                        g.Children.Add(info);
+                        Button reqProfBtn = new Button
+                        {
+                            HorizontalAlignment = HorizontalAlignment.Stretch,
+                            HorizontalContentAlignment = HorizontalAlignment.Left,
+                            Background = new SolidColorBrush(Colors.Transparent),
+                            BorderThickness = new Thickness(0),
+                            Padding = new Thickness(0, 2, 6, 2),
+                            Content = info
+                        };
+                        reqProfBtn.Click += async (s, ev) => await OpenUserProfileAsync(u);
+                        Grid.SetColumn(reqProfBtn, 0);
+                        g.Children.Add(reqProfBtn);
 
                         Button acc = new Button { Background = AccentBrush, BorderThickness = new Thickness(0), Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(6, 0, 0, 0), Content = new TextBlock { Text = "accept", FontSize = 12, Foreground = WhiteBrush } };
                         acc.Click += async (s, ev) => { try { await _api.AcceptFriendAsync(u.Id); ShowToast("Accepted " + u.Name); await LoadFriendsAsync(); } catch (Exception ex) { ShowToast(ex.Message); } };
@@ -706,16 +763,34 @@ namespace VKMetroW10M
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
+            Grid tapArea = new Grid();
+            tapArea.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            tapArea.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
             Border uAv = BuildAvatar(u.PhotoUrl, 38);
             Grid.SetColumn(uAv, 0);
-            g.Children.Add(uAv);
+            tapArea.Children.Add(uAv);
 
             StackPanel left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            left.Children.Add(new TextBlock { Text = u.Name, FontSize = 17, FontWeight = FontWeights.Light, Foreground = WhiteBrush });
+            left.Children.Add(new TextBlock { Text = u.Name, FontSize = 17, FontWeight = FontWeights.Light, Foreground = WhiteBrush, TextTrimming = TextTrimming.CharacterEllipsis });
             string sub = (u.IsOnline ? "online" : "offline") + (string.IsNullOrWhiteSpace(u.City) ? "" : "  •  " + u.City);
             left.Children.Add(new TextBlock { Text = sub, FontSize = 12, Foreground = u.IsOnline ? GreenBrush : SubBrush });
             Grid.SetColumn(left, 1);
-            g.Children.Add(left);
+            tapArea.Children.Add(left);
+
+            Button profileBtn = new Button
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Background = new SolidColorBrush(Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(0, 2, 6, 2),
+                Content = tapArea
+            };
+            profileBtn.Click += async (s, ev) => await OpenUserProfileAsync(u);
+            Grid.SetColumn(profileBtn, 0);
+            Grid.SetColumnSpan(profileBtn, 2);
+            g.Children.Add(profileBtn);
 
             Button msgBtn = new Button { Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(10, 6, 4, 6), Content = new TextBlock { Text = "\uE8BD", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 18, Foreground = AccentBrush } };
             msgBtn.Click += async (s, ev) => await OpenChatAsync(u.Id, u.Name);
@@ -725,6 +800,236 @@ namespace VKMetroW10M
             wrap.Children.Add(g);
             wrap.Children.Add(new Border { Height = 1, Background = LineBrush, Margin = new Thickness(0, 8, 0, 0) });
             return wrap;
+        }
+
+
+        private async Task OpenUserProfileAsync(VkUser initialUser)
+        {
+            if (initialUser == null || initialUser.Id <= 0) return;
+            _activeWallGroup = null;
+            PinCommunityBtn.Visibility = Visibility.Collapsed;
+            DetailTitleTxt.Text = string.IsNullOrWhiteSpace(initialUser.Name) ? "profile" : initialUser.Name;
+            DetailHost.Children.Clear();
+            CommentInputBar.Visibility = Visibility.Collapsed;
+            DetailOverlay.Visibility = Visibility.Visible;
+            BusyRing.IsActive = true;
+            try
+            {
+                VkUser u = initialUser;
+                try
+                {
+                    VkUser fetched = await _api.GetUserByIdAsync(initialUser.Id);
+                    if (fetched != null && fetched.Id > 0) u = fetched;
+                }
+                catch { }
+
+                DetailTitleTxt.Text = string.IsNullOrWhiteSpace(u.Name) ? "profile" : u.Name;
+
+                Grid hdr = new Grid { Margin = new Thickness(0, 0, 0, 14) };
+                hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                Border av = BuildAvatar(u.PhotoUrl, 72);
+                Grid.SetColumn(av, 0);
+                hdr.Children.Add(av);
+
+                StackPanel info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                info.Children.Add(new TextBlock { Text = u.Name, FontSize = 22, FontWeight = FontWeights.Light, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap });
+                if (!string.IsNullOrWhiteSpace(u.Status))
+                    info.Children.Add(new TextBlock { Text = u.Status, FontSize = 13, Foreground = SubBrush, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+                string meta = (u.IsOnline ? "online" : "offline") + (string.IsNullOrWhiteSpace(u.City) ? "" : "  •  " + u.City) + (string.IsNullOrWhiteSpace(u.BDate) ? "" : "  •  " + u.BDate);
+                info.Children.Add(new TextBlock { Text = meta, FontSize = 12, Foreground = u.IsOnline ? GreenBrush : SubBrush, Margin = new Thickness(0, 2, 0, 0) });
+
+                Button chatBtn = new Button { Background = AccentBrush, BorderThickness = new Thickness(0), Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 8, 0, 0), Content = new TextBlock { Text = "message", FontSize = 12, Foreground = new SolidColorBrush(Colors.White) } };
+                chatBtn.Click += async (s, ev) => await OpenChatAsync(u.Id, u.Name);
+                info.Children.Add(chatBtn);
+
+                Grid.SetColumn(info, 1);
+                hdr.Children.Add(info);
+                DetailHost.Children.Add(hdr);
+                DetailHost.Children.Add(new Border { Height = 1, Background = LineBrush, Margin = new Thickness(0, 0, 0, 12) });
+
+                // Profile section tabs: Wall | Videos | Photos
+                StackPanel tabRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+                Button tabWall = new Button { Background = AccentBrush, Foreground = new SolidColorBrush(Colors.White), BorderThickness = new Thickness(0), Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 6, 0), Content = new TextBlock { Text = "wall", FontSize = 12 } };
+                Button tabVideos = new Button { Background = new SolidColorBrush(Colors.Transparent), Foreground = SubBrush, BorderBrush = LineBrush, BorderThickness = new Thickness(1), Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 6, 0), Content = new TextBlock { Text = "videos", FontSize = 12 } };
+                Button tabPhotos = new Button { Background = new SolidColorBrush(Colors.Transparent), Foreground = SubBrush, BorderBrush = LineBrush, BorderThickness = new Thickness(1), Padding = new Thickness(12, 6, 12, 6), Content = new TextBlock { Text = "photos", FontSize = 12 } };
+                tabRow.Children.Add(tabWall);
+                tabRow.Children.Add(tabVideos);
+                tabRow.Children.Add(tabPhotos);
+                DetailHost.Children.Add(tabRow);
+
+                StackPanel tabContent = new StackPanel();
+                DetailHost.Children.Add(tabContent);
+
+                Action<string> setTabStyle = (active) =>
+                {
+                    tabWall.Background = active == "wall" ? AccentBrush : new SolidColorBrush(Colors.Transparent);
+                    tabWall.Foreground = active == "wall" ? new SolidColorBrush(Colors.White) : SubBrush;
+                    tabVideos.Background = active == "videos" ? AccentBrush : new SolidColorBrush(Colors.Transparent);
+                    tabVideos.Foreground = active == "videos" ? new SolidColorBrush(Colors.White) : SubBrush;
+                    tabPhotos.Background = active == "photos" ? AccentBrush : new SolidColorBrush(Colors.Transparent);
+                    tabPhotos.Foreground = active == "photos" ? new SolidColorBrush(Colors.White) : SubBrush;
+                };
+
+                Func<Task> loadWallSection = async () =>
+                {
+                    setTabStyle("wall");
+                    tabContent.Children.Clear();
+                    BusyRing.IsActive = true;
+                    try
+                    {
+                        Tuple<List<VkPost>, int> page = await _api.GetWallPageAsync(u.Id, 100, 0);
+                        List<VkPost> posts = page.Item1;
+                        int total = page.Item2;
+                        tabContent.Children.Add(new TextBlock { Text = "WALL  (" + total + ")", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 0, 0, 8) });
+                        if (posts.Count == 0)
+                        {
+                            tabContent.Children.Add(new TextBlock { Text = "No posts on this wall.", FontSize = 14, Foreground = SubBrush });
+                            return;
+                        }
+                        StackPanel wHost = new StackPanel();
+                        foreach (VkPost p in posts) wHost.Children.Add(BuildPostBlock(p));
+                        tabContent.Children.Add(wHost);
+                        int offset = 100;
+                        if (offset < total || posts.Count >= 100)
+                        {
+                            Button moreW = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 10, 0, 10), Margin = new Thickness(0, 8, 0, 14), Content = new TextBlock { Text = "load more posts", FontSize = 13, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
+                            moreW.Click += async (s, ev) =>
+                            {
+                                BusyRing.IsActive = true;
+                                try
+                                {
+                                    Tuple<List<VkPost>, int> next = await _api.GetWallPageAsync(u.Id, 100, offset);
+                                    offset += 100;
+                                    foreach (VkPost np in next.Item1) wHost.Children.Add(BuildPostBlock(np));
+                                    if (next.Item1.Count == 0 || (next.Item2 > 0 && offset >= next.Item2)) moreW.Visibility = Visibility.Collapsed;
+                                }
+                                catch (Exception ex) { ShowToast(ex.Message); }
+                                finally { BusyRing.IsActive = false; }
+                            };
+                            tabContent.Children.Add(moreW);
+                        }
+                    }
+                    catch (Exception ex) { tabContent.Children.Add(new TextBlock { Text = "Unable to load wall: " + ex.Message, FontSize = 13, Foreground = SubBrush, TextWrapping = TextWrapping.Wrap }); }
+                    finally { BusyRing.IsActive = false; }
+                };
+
+                Func<Task> loadVideosSection = async () =>
+                {
+                    setTabStyle("videos");
+                    tabContent.Children.Clear();
+                    BusyRing.IsActive = true;
+                    try
+                    {
+                        Tuple<List<VkVideo>, int> page = await _api.GetOwnerVideosAsync(u.Id, 100, 0);
+                        List<VkVideo> vids = page.Item1;
+                        int total = page.Item2;
+                        tabContent.Children.Add(new TextBlock { Text = "VIDEOS  (" + total + ")", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 0, 0, 8) });
+                        if (vids.Count == 0)
+                        {
+                            tabContent.Children.Add(new TextBlock { Text = "No videos available.", FontSize = 14, Foreground = SubBrush });
+                            return;
+                        }
+                        StackPanel vHost = new StackPanel();
+                        foreach (VkVideo v in vids) vHost.Children.Add(BuildSearchVideoRow(v));
+                        tabContent.Children.Add(vHost);
+                        int offset = 100;
+                        if (offset < total || vids.Count >= 100)
+                        {
+                            Button moreV = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 10, 0, 10), Margin = new Thickness(0, 8, 0, 14), Content = new TextBlock { Text = "load more videos", FontSize = 13, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
+                            moreV.Click += async (s, ev) =>
+                            {
+                                BusyRing.IsActive = true;
+                                try
+                                {
+                                    Tuple<List<VkVideo>, int> next = await _api.GetOwnerVideosAsync(u.Id, 100, offset);
+                                    offset += 100;
+                                    foreach (VkVideo nv in next.Item1) vHost.Children.Add(BuildSearchVideoRow(nv));
+                                    if (next.Item1.Count == 0 || (next.Item2 > 0 && offset >= next.Item2)) moreV.Visibility = Visibility.Collapsed;
+                                }
+                                catch (Exception ex) { ShowToast(ex.Message); }
+                                finally { BusyRing.IsActive = false; }
+                            };
+                            tabContent.Children.Add(moreV);
+                        }
+                    }
+                    catch (Exception ex) { tabContent.Children.Add(new TextBlock { Text = "Unable to load videos: " + ex.Message, FontSize = 13, Foreground = SubBrush, TextWrapping = TextWrapping.Wrap }); }
+                    finally { BusyRing.IsActive = false; }
+                };
+
+                Func<Task> loadPhotosSection = async () =>
+                {
+                    setTabStyle("photos");
+                    tabContent.Children.Clear();
+                    BusyRing.IsActive = true;
+                    try
+                    {
+                        Tuple<List<VkPhoto>, int> page = await _api.GetOwnerPhotosAsync(u.Id, 100, 0);
+                        List<VkPhoto> phs = page.Item1;
+                        int total = page.Item2;
+                        tabContent.Children.Add(new TextBlock { Text = "PHOTOS  (" + total + ")", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 0, 0, 8) });
+                        if (phs.Count == 0)
+                        {
+                            tabContent.Children.Add(new TextBlock { Text = "No photos available.", FontSize = 14, Foreground = SubBrush });
+                            return;
+                        }
+                        StackPanel pHost = new StackPanel();
+                        Action<List<VkPhoto>> appendPhotoGrid = (batch) =>
+                        {
+                            for (int i = 0; i < batch.Count; i += 2)
+                            {
+                                Grid r = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+                                r.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                                r.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
+                                r.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                                for (int c = 0; c < 2 && i + c < batch.Count; c++)
+                                {
+                                    VkPhoto ph = batch[i + c];
+                                    Border tile = new Border { Height = 150, Background = new SolidColorBrush(Color.FromArgb(255, 18, 18, 18)) };
+                                    if (!string.IsNullOrWhiteSpace(ph.ThumbUrl))
+                                        try { tile.Child = new Image { Source = new BitmapImage(new Uri(ph.ThumbUrl)), Stretch = Stretch.UniformToFill }; } catch { }
+                                    Button pb = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent), Content = tile };
+                                    pb.Click += (s2, ev2) => OpenPhotoViewer(ph.FullUrl);
+                                    Grid.SetColumn(pb, c * 2);
+                                    r.Children.Add(pb);
+                                }
+                                pHost.Children.Add(r);
+                            }
+                        };
+                        appendPhotoGrid(phs);
+                        tabContent.Children.Add(pHost);
+                        int offset = 100;
+                        if (offset < total || phs.Count >= 100)
+                        {
+                            Button moreP = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 10, 0, 10), Margin = new Thickness(0, 8, 0, 14), Content = new TextBlock { Text = "load more photos", FontSize = 13, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
+                            moreP.Click += async (s, ev) =>
+                            {
+                                BusyRing.IsActive = true;
+                                try
+                                {
+                                    Tuple<List<VkPhoto>, int> next = await _api.GetOwnerPhotosAsync(u.Id, 100, offset);
+                                    offset += 100;
+                                    appendPhotoGrid(next.Item1);
+                                    if (next.Item1.Count == 0 || (next.Item2 > 0 && offset >= next.Item2)) moreP.Visibility = Visibility.Collapsed;
+                                }
+                                catch (Exception ex) { ShowToast(ex.Message); }
+                                finally { BusyRing.IsActive = false; }
+                            };
+                            tabContent.Children.Add(moreP);
+                        }
+                    }
+                    catch (Exception ex) { tabContent.Children.Add(new TextBlock { Text = "Unable to load photos: " + ex.Message, FontSize = 13, Foreground = SubBrush, TextWrapping = TextWrapping.Wrap }); }
+                    finally { BusyRing.IsActive = false; }
+                };
+
+                tabWall.Click += async (s, ev) => await loadWallSection();
+                tabVideos.Click += async (s, ev) => await loadVideosSection();
+                tabPhotos.Click += async (s, ev) => await loadPhotosSection();
+
+                await loadWallSection();
+            }
+            catch (Exception ex) { ShowToast(ex.Message); }
+            finally { BusyRing.IsActive = false; }
         }
 
         private async void VideoSearchBtn_Click(object sender, RoutedEventArgs e) { await LoadVideosAsync(VideoSearchBox.Text); }
@@ -930,7 +1235,7 @@ namespace VKMetroW10M
                 {
                     VideoPlayer.Source = new Uri(url);
                 }
-                if (resumePos > TimeSpan.Zero) VideoPlayer.Position = resumePos;
+                if (resumePos > TimeSpan.Zero) { try { VideoPlayer.Position = resumePos; } catch { } }
                 VideoPlayer.Play();
             }
             catch (Exception ex)
@@ -1060,9 +1365,7 @@ namespace VKMetroW10M
                 Log("Music err: " + ex.Message);
                 MusicHost.Children.Add(new TextBlock
                 {
-                    Text = "VK Audio error: " + ex.Message + "
-
-Tip: Sign in with an official VK client token (App ID 6287487) in Settings for full VK Music access.",
+                    Text = "VK Audio error: " + ex.Message + "\n\nTip: Sign in with an official VK client token (App ID 6287487) in Settings for full VK Music access.",
                     FontSize = 13,
                     Foreground = SubBrush,
                     TextWrapping = TextWrapping.Wrap
@@ -1079,7 +1382,7 @@ Tip: Sign in with an official VK client token (App ID 6287487) in Settings for f
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             Border iconBox = new Border { Width = 38, Height = 38, Background = new SolidColorBrush(Color.FromArgb(255, 22, 22, 22)), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
-            iconBox.Child = new TextBlock { Text = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 16, Foreground = AccentBrush, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            iconBox.Child = new TextBlock { Text = "\uE8D6", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 16, Foreground = AccentBrush, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(iconBox, 0);
             row.Children.Add(iconBox);
 
@@ -1173,7 +1476,7 @@ Tip: Sign in with an official VK client token (App ID 6287487) in Settings for f
                 }
                 AudioPlayer.Play();
                 _isAudioPlaying = true;
-                AudioPlayPauseIcon.Text = "";
+                AudioPlayPauseIcon.Text = "\uE769";
             }
             catch (Exception ex)
             {
@@ -1188,13 +1491,13 @@ Tip: Sign in with an official VK client token (App ID 6287487) in Settings for f
             {
                 AudioPlayer.Pause();
                 _isAudioPlaying = false;
-                AudioPlayPauseIcon.Text = "";
+                AudioPlayPauseIcon.Text = "\uE768";
             }
             else
             {
                 AudioPlayer.Play();
                 _isAudioPlaying = true;
-                AudioPlayPauseIcon.Text = "";
+                AudioPlayPauseIcon.Text = "\uE769";
             }
         }
 
@@ -1230,14 +1533,14 @@ Tip: Sign in with an official VK client token (App ID 6287487) in Settings for f
             else
             {
                 _isAudioPlaying = false;
-                AudioPlayPauseIcon.Text = "";
+                AudioPlayPauseIcon.Text = "\uE768";
             }
         }
 
         private void AudioPlayer_MediaFailed(object sender, ExceptionRoutedEventArgs e)
         {
             _isAudioPlaying = false;
-            AudioPlayPauseIcon.Text = "";
+            AudioPlayPauseIcon.Text = "\uE768";
             Log("Audio failed: " + (e != null ? e.ErrorMessage : "unknown"));
             ShowToast("Unable to play audio stream.");
         }
@@ -1448,7 +1751,7 @@ Tip: Sign in with an official VK client token (App ID 6287487) in Settings for f
                     TextBox wsBox = new TextBox { PlaceholderText = "search posts in " + g.Name + "...", Background = new SolidColorBrush(Colors.Black), Foreground = WhiteBrush, BorderBrush = LineBrush, BorderThickness = new Thickness(2) };
                     Grid.SetColumn(wsBox, 0);
                     wsBar.Children.Add(wsBox);
-                    Button wsBtn = new Button { Background = AccentBrush, BorderThickness = new Thickness(0), Padding = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Stretch, Content = new TextBlock { Text = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 14, Foreground = new SolidColorBrush(Colors.White) } };
+                    Button wsBtn = new Button { Background = AccentBrush, BorderThickness = new Thickness(0), Padding = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Stretch, Content = new TextBlock { Text = "\uE721", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 14, Foreground = new SolidColorBrush(Colors.White) } };
                     Grid.SetColumn(wsBtn, 2);
                     wsBar.Children.Add(wsBtn);
 

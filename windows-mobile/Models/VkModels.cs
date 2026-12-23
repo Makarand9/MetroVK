@@ -55,6 +55,7 @@ namespace VKMetroW10M.Models
         public int RepostsCount { get; set; }
         public int ViewsCount { get; set; }
         public bool MarkedAsAds { get; set; }
+        public long RepostOwnerId { get; set; }
         public string RepostAuthorName { get; set; } = "";
         public string RepostText { get; set; } = "";
         public string RepostPhotoUrl { get; set; } = "";

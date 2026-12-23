@@ -22,7 +22,7 @@ namespace VKMetroW10M.Services
         {
             _http = new HttpClient();
             _http.Timeout = TimeSpan.FromSeconds(25);
-            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "VKMetroW10M/0.0.2.15 (Windows 10 Mobile)");
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "VKMetroW10M/0.0.2.17 (Windows 10 Mobile)");
 
             _mediaHttp = new HttpClient();
             _mediaHttp.Timeout = TimeSpan.FromSeconds(25);
@@ -219,6 +219,17 @@ namespace VKMetroW10M.Services
                 return root["response"];
             }
             throw new Exception("VK API rate limit exceeded. Try again.");
+        }
+
+        public async Task<VkUser> GetUserByIdAsync(long userId)
+        {
+            IJsonValue val = await CallAsync("users.get", new Dictionary<string, string>
+            {
+                { "user_ids", userId.ToString() },
+                { "fields", "photo_100,photo_200,online,status,city,bdate" }
+            });
+            List<VkUser> list = ParseUsersFromResponse(val);
+            return list.Count > 0 ? list[0] : new VkUser { Id = userId, Name = "VK User #" + userId };
         }
 
         public async Task<VkUser> GetCurrentUserAsync()
@@ -1362,6 +1373,7 @@ namespace VKMetroW10M.Services
                 {
                     JsonObject ch = chv.GetObject();
                     long chOwner = GetLong(ch, "owner_id");
+                    p.RepostOwnerId = chOwner;
                     p.RepostAuthorName = authors.ContainsKey(chOwner) ? authors[chOwner].Item1 : ("VK #" + chOwner);
                     p.RepostText = GetStr(ch, "text");
                     if (ch.ContainsKey("attachments") && ch["attachments"].ValueType == JsonValueType.Array)
