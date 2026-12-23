@@ -77,7 +77,7 @@ namespace VKMetroW10M
                 _api.SetToken(_storage.Settings.AccessToken);
                 HeaderUserTxt.Text = _storage.Settings.UserName ?? "";
                 AccountStatusTxt.Text = "Signed in as " + (_storage.Settings.UserName ?? "VK User");
-                Log("Metro VK v0.0.2.13 ready.");
+                Log("Metro VK v0.0.2.14 ready.");
                 await LoadActivePivotAsync();
                 if (!_storage.Settings.InvisibleMode)
                 {
@@ -86,7 +86,7 @@ namespace VKMetroW10M
             }
             else
             {
-                Log("Metro VK v0.0.2.13 ready. Sign in on settings.");
+                Log("Metro VK v0.0.2.14 ready. Sign in on settings.");
                 MainPivot.SelectedIndex = 10;
             }
         }
@@ -1371,7 +1371,7 @@ namespace VKMetroW10M
 
                 if (SearchHost.Children.Count == 0)
                 {
-                    SearchHost.Children.Add(new TextBlock { Text = "No results found for "" + q + "".", FontSize = 14, FontWeight = FontWeights.Light, Foreground = SubBrush });
+                    SearchHost.Children.Add(new TextBlock { Text = "No results found for \"" + q + "\".", FontSize = 14, FontWeight = FontWeights.Light, Foreground = SubBrush });
                 }
             }
             catch (Exception ex) { ShowToast(ex.Message); }
