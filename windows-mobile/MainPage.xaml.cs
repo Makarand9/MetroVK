@@ -77,7 +77,7 @@ namespace VKMetroW10M
                 _api.SetToken(_storage.Settings.AccessToken);
                 HeaderUserTxt.Text = _storage.Settings.UserName ?? "";
                 AccountStatusTxt.Text = "Signed in as " + (_storage.Settings.UserName ?? "VK User");
-                Log("VK Metro v0.0.2.12 ready.");
+                Log("Metro VK v0.0.2.13 ready.");
                 await LoadActivePivotAsync();
                 if (!_storage.Settings.InvisibleMode)
                 {
@@ -86,7 +86,7 @@ namespace VKMetroW10M
             }
             else
             {
-                Log("VK Metro v0.0.2.12 ready. Sign in on settings.");
+                Log("Metro VK v0.0.2.13 ready. Sign in on settings.");
                 MainPivot.SelectedIndex = 10;
             }
         }
@@ -162,7 +162,7 @@ namespace VKMetroW10M
         {
             PivotItem pi = MainPivot.SelectedItem as PivotItem;
             string hdr = pi != null && pi.Header != null ? pi.Header.ToString().ToUpper() : "FEED";
-            HeaderSectionTxt.Text = "VK • " + hdr;
+            HeaderSectionTxt.Text = "METRO VK • " + hdr;
             if (_api.HasToken) await LoadActivePivotAsync();
         }
 
@@ -477,15 +477,37 @@ namespace VKMetroW10M
             BusyRing.IsActive = true;
             try
             {
-                List<VkComment> list = await _api.GetCommentsAsync(p.OwnerId, p.PostId, 100);
+                List<VkComment> list = await _api.GetCommentsAsync(p.OwnerId, p.PostId, 100, 0);
                 if (list.Count == 0) DetailHost.Children.Add(new TextBlock { Text = "No comments yet.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = SubBrush });
-                foreach (VkComment c in list)
+                StackPanel commListHost = new StackPanel();
+                Action<VkComment> addComm = (c) =>
                 {
                     StackPanel row = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
                     row.Children.Add(new TextBlock { Text = c.AuthorName + "  " + FormatUnix(c.DateUnix), FontSize = 12, Foreground = AccentBrush });
                     row.Children.Add(new TextBlock { Text = c.Text, FontSize = 14, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 8) });
                     row.Children.Add(new Border { Height = 1, Background = LineBrush });
-                    DetailHost.Children.Add(row);
+                    commListHost.Children.Add(row);
+                };
+                foreach (VkComment c in list) addComm(c);
+                DetailHost.Children.Add(commListHost);
+                int cOff = list.Count;
+                if (list.Count >= 100)
+                {
+                    Button moreC = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 8, 0, 8), Margin = new Thickness(0, 4, 0, 12), Content = new TextBlock { Text = "load more comments", FontSize = 12, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
+                    moreC.Click += async (s, ev) =>
+                    {
+                        BusyRing.IsActive = true;
+                        try
+                        {
+                            List<VkComment> next = await _api.GetCommentsAsync(p.OwnerId, p.PostId, 100, cOff);
+                            cOff += next.Count;
+                            foreach (VkComment nc in next) addComm(nc);
+                            if (next.Count < 100) moreC.Visibility = Visibility.Collapsed;
+                        }
+                        catch (Exception ex) { ShowToast(ex.Message); }
+                        finally { BusyRing.IsActive = false; }
+                    };
+                    DetailHost.Children.Add(moreC);
                 }
             }
             catch (Exception ex) { ShowToast(ex.Message); }
@@ -653,7 +675,7 @@ namespace VKMetroW10M
                     return;
                 }
 
-                _cachedFriends = await _api.GetFriendsAsync(500);
+                _cachedFriends = await _api.GetFriendsAsync(5000);
                 if (_friendsMode == "birthdays")
                 {
                     List<VkUser> bdays = _cachedFriends.Where(x => !string.IsNullOrWhiteSpace(x.BDate)).ToList();
@@ -720,7 +742,7 @@ namespace VKMetroW10M
                     VideoAlbumsHost.Children.Add(allVBtn);
                     try
                     {
-                        List<VkAlbum> vAlbums = await _api.GetVideoAlbumsAsync(50);
+                        List<VkAlbum> vAlbums = await _api.GetVideoAlbumsAsync(100);
                         foreach (VkAlbum a in vAlbums)
                         {
                             Button ab = new Button { Background = new SolidColorBrush(Colors.Transparent), BorderBrush = LineBrush, BorderThickness = new Thickness(2), Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 8, 0), Content = new TextBlock { Text = a.Title + " (" + a.Size + ")", FontSize = 12, Foreground = WhiteBrush } };
@@ -757,6 +779,25 @@ namespace VKMetroW10M
                     btn.Click += async (s, ev) => await OpenVideoAsync(v);
                     VideosHost.Children.Add(btn);
                     VideosHost.Children.Add(new Border { Height = 1, Background = LineBrush, Margin = new Thickness(0, 0, 0, 12) });
+                }
+                int vidOff = vids.Count;
+                if (vids.Count >= 100)
+                {
+                    Button moreVTab = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 10, 0, 10), Margin = new Thickness(0, 6, 0, 14), Content = new TextBlock { Text = "load more videos", FontSize = 13, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
+                    moreVTab.Click += async (s, ev) =>
+                    {
+                        BusyRing.IsActive = true;
+                        try
+                        {
+                            List<VkVideo> next = (string.IsNullOrWhiteSpace(query) && albumId != 0) ? await _api.GetVideosByAlbumAsync(albumId, 100, vidOff) : await _api.GetVideosAsync(query, 100, _videoFilterMode, vidOff);
+                            vidOff += next.Count;
+                            foreach (VkVideo nv in next) VideosHost.Children.Insert(VideosHost.Children.Count - 1, BuildSearchVideoRow(nv));
+                            if (next.Count < 100) moreVTab.Visibility = Visibility.Collapsed;
+                        }
+                        catch (Exception ex) { ShowToast(ex.Message); }
+                        finally { BusyRing.IsActive = false; }
+                    };
+                    VideosHost.Children.Add(moreVTab);
                 }
                 Log("Loaded " + vids.Count + " videos.");
             }
@@ -829,7 +870,7 @@ namespace VKMetroW10M
             {
                 if (AlbumsHost.Children.Count == 0)
                 {
-                    List<VkAlbum> albums = await _api.GetPhotoAlbumsAsync(50);
+                    List<VkAlbum> albums = await _api.GetPhotoAlbumsAsync(100);
                     Button allBtn = new Button { Background = AccentBrush, BorderThickness = new Thickness(0), Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 8, 0), Content = new TextBlock { Text = "all photos", FontSize = 12, Foreground = WhiteBrush } };
                     allBtn.Click += async (s, ev) => await LoadPhotosAndAlbumsAsync(0);
                     AlbumsHost.Children.Add(allBtn);
@@ -852,6 +893,34 @@ namespace VKMetroW10M
                     row.Children.Add(BuildPhotoTile(photos[i], 0));
                     if (i + 1 < photos.Count) row.Children.Add(BuildPhotoTile(photos[i + 1], 2));
                     PhotosHost.Children.Add(row);
+                }
+                int phOff = photos.Count;
+                if (photos.Count >= 100)
+                {
+                    Button morePh = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 10, 0, 10), Margin = new Thickness(0, 8, 0, 14), Content = new TextBlock { Text = "load more photos", FontSize = 13, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
+                    morePh.Click += async (s, ev) =>
+                    {
+                        BusyRing.IsActive = true;
+                        try
+                        {
+                            List<VkPhoto> next = await _api.GetPhotosAsync(albumId, 100, phOff);
+                            phOff += next.Count;
+                            for (int i = 0; i < next.Count; i += 2)
+                            {
+                                Grid row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+                                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
+                                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                                row.Children.Add(BuildPhotoTile(next[i], 0));
+                                if (i + 1 < next.Count) row.Children.Add(BuildPhotoTile(next[i + 1], 2));
+                                PhotosHost.Children.Insert(PhotosHost.Children.Count - 1, row);
+                            }
+                            if (next.Count < 100) morePh.Visibility = Visibility.Collapsed;
+                        }
+                        catch (Exception ex) { ShowToast(ex.Message); }
+                        finally { BusyRing.IsActive = false; }
+                    };
+                    PhotosHost.Children.Add(morePh);
                 }
                 Log("Loaded " + photos.Count + " photos.");
             }
@@ -1026,7 +1095,7 @@ namespace VKMetroW10M
             try
             {
                 DocsHost.Children.Clear();
-                List<VkDoc> docs = await _api.GetDocsAsync(200);
+                List<VkDoc> docs = await _api.GetDocsAsync(2000);
                 if (docs.Count == 0) DocsHost.Children.Add(new TextBlock { Text = "No documents found.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = SubBrush });
                 foreach (VkDoc d in docs)
                 {
@@ -1079,9 +1148,30 @@ namespace VKMetroW10M
             try
             {
                 FaveHost.Children.Clear();
-                List<VkPost> posts = await _api.GetFavePostsAsync(100);
+                List<VkPost> posts = await _api.GetFavePostsAsync(100, 0);
                 if (posts.Count == 0) FaveHost.Children.Add(new TextBlock { Text = "No bookmarked posts.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = SubBrush });
-                foreach (VkPost p in posts) FaveHost.Children.Add(BuildPostBlock(p));
+                StackPanel fList = new StackPanel();
+                foreach (VkPost p in posts) fList.Children.Add(BuildPostBlock(p));
+                FaveHost.Children.Add(fList);
+                int fOff = posts.Count;
+                if (posts.Count >= 100)
+                {
+                    Button moreF = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 10, 0, 10), Margin = new Thickness(0, 6, 0, 14), Content = new TextBlock { Text = "load more bookmarks", FontSize = 13, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
+                    moreF.Click += async (s, ev) =>
+                    {
+                        BusyRing.IsActive = true;
+                        try
+                        {
+                            List<VkPost> next = await _api.GetFavePostsAsync(100, fOff);
+                            fOff += next.Count;
+                            foreach (VkPost np in next) fList.Children.Add(BuildPostBlock(np));
+                            if (next.Count < 100) moreF.Visibility = Visibility.Collapsed;
+                        }
+                        catch (Exception ex) { ShowToast(ex.Message); }
+                        finally { BusyRing.IsActive = false; }
+                    };
+                    FaveHost.Children.Add(moreF);
+                }
                 Log("Loaded " + posts.Count + " bookmarks.");
             }
             catch (Exception ex) { Log("Fave err: " + ex.Message); ShowToast(ex.Message); }
@@ -1113,24 +1203,175 @@ namespace VKMetroW10M
 
         private async void GlobalSearchBtn_Click(object sender, RoutedEventArgs e) { await RunGlobalSearchAsync(GlobalSearchBox.Text); }
 
+        private UIElement BuildSearchGroupRow(VkGroup g)
+        {
+            StackPanel wrap = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+            Button openWall = new Button { Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left };
+            Grid gInner = new Grid();
+            gInner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            gInner.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            Border gAv = BuildAvatar(g.PhotoUrl, 38);
+            Grid.SetColumn(gAv, 0);
+            gInner.Children.Add(gAv);
+            StackPanel sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            sp.Children.Add(new TextBlock { Text = g.Name, FontSize = 16, FontWeight = FontWeights.Light, Foreground = WhiteBrush, TextTrimming = TextTrimming.CharacterEllipsis });
+            sp.Children.Add(new TextBlock { Text = "@" + g.ScreenName + (g.MembersCount > 0 ? "  •  " + g.MembersCount + " members" : ""), FontSize = 12, Foreground = SubBrush });
+            Grid.SetColumn(sp, 1);
+            gInner.Children.Add(sp);
+            openWall.Content = gInner;
+            openWall.Click += async (s, ev) => await OpenGroupWallAsync(g);
+            wrap.Children.Add(openWall);
+            wrap.Children.Add(new Border { Height = 1, Background = LineBrush, Margin = new Thickness(0, 8, 0, 0) });
+            return wrap;
+        }
+
+        private UIElement BuildSearchVideoRow(VkVideo v)
+        {
+            StackPanel sp = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+            Button btn = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0) };
+            StackPanel inner = new StackPanel();
+            inner.Children.Add(new TextBlock { Text = VkApiService.CleanVkMarkup(v.Title), FontSize = 15, FontWeight = FontWeights.Light, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap });
+            TimeSpan ts = TimeSpan.FromSeconds(v.DurationSec);
+            inner.Children.Add(new TextBlock { Text = ts.ToString(@"m\:ss") + "  •  " + v.Views + " views", FontSize = 12, Foreground = SubBrush, Margin = new Thickness(0, 2, 0, 0) });
+            btn.Content = inner;
+            btn.Click += async (s, ev) => await OpenVideoAsync(v);
+            sp.Children.Add(btn);
+            sp.Children.Add(new Border { Height = 1, Background = LineBrush, Margin = new Thickness(0, 8, 0, 0) });
+            return sp;
+        }
+
         private async Task RunGlobalSearchAsync(string query)
         {
             if (string.IsNullOrWhiteSpace(query)) return;
+            string q = query.Trim();
             BusyRing.IsActive = true;
             try
             {
                 SearchHost.Children.Clear();
-                List<VkUser> users = await _api.SearchUsersAsync(query, 6);
+
+                // 1. Communities (40 per page + load more)
+                List<VkGroup> groups = new List<VkGroup>();
+                try { groups = await _api.SearchGroupsAsync(q, 40, 0); } catch { }
+                if (groups.Count > 0)
+                {
+                    SearchHost.Children.Add(new TextBlock { Text = "COMMUNITIES (" + groups.Count + "+)", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 0, 0, 8) });
+                    StackPanel grpHost = new StackPanel();
+                    foreach (VkGroup g in groups) grpHost.Children.Add(BuildSearchGroupRow(g));
+                    SearchHost.Children.Add(grpHost);
+                    int gOff = groups.Count;
+                    if (groups.Count >= 40)
+                    {
+                        Button moreG = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 8, 0, 8), Margin = new Thickness(0, 4, 0, 12), Content = new TextBlock { Text = "load more communities", FontSize = 12, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
+                        moreG.Click += async (s, ev) =>
+                        {
+                            BusyRing.IsActive = true;
+                            try
+                            {
+                                List<VkGroup> next = await _api.SearchGroupsAsync(q, 40, gOff);
+                                gOff += next.Count;
+                                foreach (VkGroup ng in next) grpHost.Children.Add(BuildSearchGroupRow(ng));
+                                if (next.Count < 40) moreG.Visibility = Visibility.Collapsed;
+                            }
+                            catch (Exception ex) { ShowToast(ex.Message); }
+                            finally { BusyRing.IsActive = false; }
+                        };
+                        SearchHost.Children.Add(moreG);
+                    }
+                }
+
+                // 2. Videos (30 per page + load more)
+                List<VkVideo> vids = new List<VkVideo>();
+                try { vids = await _api.GetVideosAsync(q, 30, "all", 0); } catch { }
+                if (vids.Count > 0)
+                {
+                    SearchHost.Children.Add(new TextBlock { Text = "VIDEOS (" + vids.Count + "+)", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 10, 0, 8) });
+                    StackPanel vHost = new StackPanel();
+                    foreach (VkVideo v in vids) vHost.Children.Add(BuildSearchVideoRow(v));
+                    SearchHost.Children.Add(vHost);
+                    int vOff = vids.Count;
+                    if (vids.Count >= 30)
+                    {
+                        Button moreV = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 8, 0, 8), Margin = new Thickness(0, 4, 0, 12), Content = new TextBlock { Text = "load more videos", FontSize = 12, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
+                        moreV.Click += async (s, ev) =>
+                        {
+                            BusyRing.IsActive = true;
+                            try
+                            {
+                                List<VkVideo> next = await _api.GetVideosAsync(q, 30, "all", vOff);
+                                vOff += next.Count;
+                                foreach (VkVideo nv in next) vHost.Children.Add(BuildSearchVideoRow(nv));
+                                if (next.Count < 30) moreV.Visibility = Visibility.Collapsed;
+                            }
+                            catch (Exception ex) { ShowToast(ex.Message); }
+                            finally { BusyRing.IsActive = false; }
+                        };
+                        SearchHost.Children.Add(moreV);
+                    }
+                }
+
+                // 3. People (30 per page + load more)
+                List<VkUser> users = new List<VkUser>();
+                try { users = await _api.SearchUsersAsync(q, 30, 0); } catch { }
                 if (users.Count > 0)
                 {
-                    SearchHost.Children.Add(new TextBlock { Text = "PEOPLE", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 0, 0, 8) });
-                    foreach (VkUser u in users) SearchHost.Children.Add(BuildUserRow(u));
+                    SearchHost.Children.Add(new TextBlock { Text = "PEOPLE (" + users.Count + "+)", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 10, 0, 8) });
+                    StackPanel uHost = new StackPanel();
+                    foreach (VkUser u in users) uHost.Children.Add(BuildUserRow(u));
+                    SearchHost.Children.Add(uHost);
+                    int uOff = users.Count;
+                    if (users.Count >= 30)
+                    {
+                        Button moreU = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 8, 0, 8), Margin = new Thickness(0, 4, 0, 12), Content = new TextBlock { Text = "load more people", FontSize = 12, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
+                        moreU.Click += async (s, ev) =>
+                        {
+                            BusyRing.IsActive = true;
+                            try
+                            {
+                                List<VkUser> next = await _api.SearchUsersAsync(q, 30, uOff);
+                                uOff += next.Count;
+                                foreach (VkUser nu in next) uHost.Children.Add(BuildUserRow(nu));
+                                if (next.Count < 30) moreU.Visibility = Visibility.Collapsed;
+                            }
+                            catch (Exception ex) { ShowToast(ex.Message); }
+                            finally { BusyRing.IsActive = false; }
+                        };
+                        SearchHost.Children.Add(moreU);
+                    }
                 }
-                List<VkPost> posts = await _api.SearchPostsAsync(query, 15);
-                if (posts.Count > 0)
+
+                // 4. Posts (50 per page + endless next_from load more)
+                Tuple<List<VkPost>, string> pRes = Tuple.Create(new List<VkPost>(), "");
+                try { pRes = await _api.SearchPostsPagedAsync(q, "", 50); } catch { }
+                if (pRes.Item1.Count > 0)
                 {
-                    SearchHost.Children.Add(new TextBlock { Text = "POSTS", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 12, 0, 8) });
-                    foreach (VkPost p in posts) SearchHost.Children.Add(BuildPostBlock(p));
+                    SearchHost.Children.Add(new TextBlock { Text = "POSTS (" + pRes.Item1.Count + "+)", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 10, 0, 8) });
+                    StackPanel pHost = new StackPanel();
+                    foreach (VkPost p in pRes.Item1) pHost.Children.Add(BuildPostBlock(p));
+                    SearchHost.Children.Add(pHost);
+                    string pNext = pRes.Item2;
+                    if (!string.IsNullOrWhiteSpace(pNext))
+                    {
+                        Button moreP = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 8, 0, 8), Margin = new Thickness(0, 4, 0, 14), Content = new TextBlock { Text = "load more posts", FontSize = 12, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
+                        moreP.Click += async (s, ev) =>
+                        {
+                            BusyRing.IsActive = true;
+                            try
+                            {
+                                Tuple<List<VkPost>, string> next = await _api.SearchPostsPagedAsync(q, pNext, 50);
+                                pNext = next.Item2;
+                                foreach (VkPost np in next.Item1) pHost.Children.Add(BuildPostBlock(np));
+                                if (string.IsNullOrWhiteSpace(pNext) || next.Item1.Count == 0) moreP.Visibility = Visibility.Collapsed;
+                            }
+                            catch (Exception ex) { ShowToast(ex.Message); }
+                            finally { BusyRing.IsActive = false; }
+                        };
+                        SearchHost.Children.Add(moreP);
+                    }
+                }
+
+                if (SearchHost.Children.Count == 0)
+                {
+                    SearchHost.Children.Add(new TextBlock { Text = "No results found for "" + q + "".", FontSize = 14, FontWeight = FontWeights.Light, Foreground = SubBrush });
                 }
             }
             catch (Exception ex) { ShowToast(ex.Message); }
@@ -1200,7 +1441,7 @@ namespace VKMetroW10M
                 addBar.Children.Add(banBtn);
                 DetailHost.Children.Add(addBar);
 
-                List<VkUser> banned = await _api.GetBannedUsersAsync(40);
+                List<VkUser> banned = await _api.GetBannedUsersAsync(200);
                 if (banned.Count == 0) DetailHost.Children.Add(new TextBlock { Text = "Blacklist is empty.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = SubBrush });
                 foreach (VkUser u in banned)
                 {
@@ -1228,8 +1469,8 @@ namespace VKMetroW10M
             DetailHost.Children.Clear();
             CommentInputBar.Visibility = Visibility.Collapsed;
             DetailOverlay.Visibility = Visibility.Visible;
-            DetailHost.Children.Add(new TextBlock { Text = "VK METRO FOR WINDOWS 10 MOBILE", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 0, 0, 8) });
-            DetailHost.Children.Add(new TextBlock { Text = "1. Sign-in: Use VFeed (App ID 4083558) on vkhost.github.io for full feed, photos, docs, alerts, groups, friends, and search access.\n\n2. IP Match: If you sign in on another phone, connect your Lumia through Every Proxy (port 8080) so VK sees the same IP address.\n\n3. Translation: Cyrillic post text and community names are automatically translated to English.\n\n4. VK Server Limits: VK restricts private messages and VK Music audio streams to official VK-approved apps; videos play directly inside VK Metro via MediaElement or the in-app WebView player.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap });
+            DetailHost.Children.Add(new TextBlock { Text = "METRO VK FOR WINDOWS 10 MOBILE", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 0, 0, 8) });
+            DetailHost.Children.Add(new TextBlock { Text = "1. Sign-in: Use VFeed (App ID 4083558) on vkhost.github.io for full feed, photos, docs, alerts, groups, friends, and search access.\n\n2. IP Match: If you sign in on another phone, connect your Lumia through Every Proxy (port 8080) so VK sees the same IP address.\n\n3. Translation: Cyrillic post text and community names are automatically translated to English.\n\n4. VK Server Limits: VK restricts private messages and VK Music audio streams to official VK-approved apps; videos play directly inside Metro VK via MediaElement or the in-app WebView player.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap });
         }
 
         private void JumpSearchBtn_Click(object sender, RoutedEventArgs e) { MainPivot.SelectedIndex = 9; }
@@ -1488,9 +1729,30 @@ namespace VKMetroW10M
                 DetailHost.Children.Add(new Border { Height = 1, Background = LineBrush, Margin = new Thickness(0, 0, 0, 12) });
                 DetailHost.Children.Add(new TextBlock { Text = "MY WALL", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 0, 0, 10) });
 
-                List<VkPost> posts = await _api.GetWallAsync(me.Id, 50);
+                List<VkPost> posts = await _api.GetWallAsync(me.Id, 50, 0);
                 if (posts.Count == 0) DetailHost.Children.Add(new TextBlock { Text = "No posts on your wall yet.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = SubBrush });
-                foreach (VkPost p in posts) DetailHost.Children.Add(BuildPostBlock(p));
+                StackPanel myWallHost = new StackPanel();
+                foreach (VkPost p in posts) myWallHost.Children.Add(BuildPostBlock(p));
+                DetailHost.Children.Add(myWallHost);
+                int myOff = posts.Count;
+                if (posts.Count >= 50)
+                {
+                    Button moreMy = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 10, 0, 10), Margin = new Thickness(0, 8, 0, 14), Content = new TextBlock { Text = "load more posts", FontSize = 13, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
+                    moreMy.Click += async (s, ev) =>
+                    {
+                        BusyRing.IsActive = true;
+                        try
+                        {
+                            List<VkPost> next = await _api.GetWallAsync(me.Id, 50, myOff);
+                            myOff += next.Count;
+                            foreach (VkPost np in next) myWallHost.Children.Add(BuildPostBlock(np));
+                            if (next.Count < 50) moreMy.Visibility = Visibility.Collapsed;
+                        }
+                        catch (Exception ex) { ShowToast(ex.Message); }
+                        finally { BusyRing.IsActive = false; }
+                    };
+                    DetailHost.Children.Add(moreMy);
+                }
             }
             catch (Exception ex) { ShowToast(ex.Message); }
             finally { BusyRing.IsActive = false; }

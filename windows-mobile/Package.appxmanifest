@@ -8,13 +8,13 @@
   <Identity
     Name="VKMetroW10M"
     Publisher="CN=VKMetroW10M"
-    Version="0.0.2.12" />
+    Version="0.0.2.13" />
 
   <mp:PhoneIdentity PhoneProductId="b74e91c2-3a5f-4d88-9c12-7e5a1b8d4f09" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
   <Properties>
-    <DisplayName>VK Metro</DisplayName>
-    <PublisherDisplayName>VK Metro W10M</PublisherDisplayName>
+    <DisplayName>Metro VK</DisplayName>
+    <PublisherDisplayName>Metro VK W10M</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
 
@@ -29,7 +29,7 @@
   <Applications>
     <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="VKMetroW10M.App">
       <uap:VisualElements
-        DisplayName="VK Metro"
+        DisplayName="Metro VK"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png"
         Description="Native Metro VK client for Windows 10 Mobile."

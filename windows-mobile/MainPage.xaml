@@ -20,7 +20,7 @@
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Border Width="8" Height="8" Background="#0077FF" Margin="0,0,8,0" VerticalAlignment="Center" />
-                <TextBlock x:Name="HeaderSectionTxt" Text="VK • FEED" FontSize="12" FontWeight="SemiBold" CharacterSpacing="180" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                <TextBlock x:Name="HeaderSectionTxt" Text="METRO VK • FEED" FontSize="12" FontWeight="SemiBold" CharacterSpacing="180" Foreground="#FFFFFF" VerticalAlignment="Center" />
                 <Button Click="OpenMyProfileBtn_Click" Background="Transparent" BorderThickness="0" Padding="6,2" Margin="6,0,0,0" VerticalAlignment="Center"><TextBlock x:Name="HeaderUserTxt" Text="" FontSize="12" Foreground="#0077FF" /></Button>
             </StackPanel>
             <ProgressRing x:Name="BusyRing" Grid.Column="1" Width="16" Height="16" Foreground="#0077FF" IsActive="False" />
@@ -187,7 +187,7 @@
             <PivotItem Header="settings">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="2,6,2,32">
-                        <TextBlock Text="ACCOUNT  •  VK METRO v0.0.2.12" FontSize="11" FontWeight="SemiBold" CharacterSpacing="140" Foreground="#0077FF" Margin="0,0,0,6" />
+                        <TextBlock Text="ACCOUNT  •  METRO VK v0.0.2.13" FontSize="11" FontWeight="SemiBold" CharacterSpacing="140" Foreground="#0077FF" Margin="0,0,0,6" />
                         <TextBlock x:Name="AccountStatusTxt" Text="Not signed in." FontSize="15" FontWeight="Light" Foreground="#FFFFFF" Margin="0,0,0,10" TextWrapping="Wrap" />
 
                         <TextBlock Text="SIGN IN WITH PHONE / EMAIL &amp; PASSWORD" FontSize="11" FontWeight="SemiBold" CharacterSpacing="120" Foreground="#0077FF" Margin="0,2,0,6" />
@@ -549,7 +549,7 @@
         <!-- Local 4-Digit PIN Lock Overlay -->
         <Grid x:Name="PinOverlay" Grid.RowSpan="3" Background="#000000" Visibility="Collapsed">
             <StackPanel VerticalAlignment="Center" Margin="28">
-                <TextBlock Text="VK METRO LOCKED" FontSize="11" FontWeight="SemiBold" CharacterSpacing="160" Foreground="#0077FF" HorizontalAlignment="Center" Margin="0,0,0,8" />
+                <TextBlock Text="METRO VK LOCKED" FontSize="11" FontWeight="SemiBold" CharacterSpacing="160" Foreground="#0077FF" HorizontalAlignment="Center" Margin="0,0,0,8" />
                 <TextBlock Text="enter 4-digit pin" FontSize="26" FontWeight="Light" Foreground="#FFFFFF" HorizontalAlignment="Center" Margin="0,0,0,16" />
                 <PasswordBox x:Name="PinUnlockBox" MaxLength="4" Background="#000000" Foreground="#FFFFFF" BorderBrush="#0077FF" BorderThickness="2" Margin="0,0,0,12" />
                 <Button Click="UnlockPinBtn_Click" HorizontalAlignment="Stretch" Background="#0077FF" BorderThickness="0" Padding="0,12">

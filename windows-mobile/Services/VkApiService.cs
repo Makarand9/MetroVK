@@ -21,7 +21,7 @@ namespace VKMetroW10M.Services
         {
             _http = new HttpClient();
             _http.Timeout = TimeSpan.FromSeconds(25);
-            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "VKMetroW10M/0.0.2.12 (Windows 10 Mobile)");
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "VKMetroW10M/0.0.2.13 (Windows 10 Mobile)");
         }
 
         public void SetToken(string token) { _token = token != null ? token.Trim() : ""; }
@@ -374,14 +374,15 @@ namespace VKMetroW10M.Services
             return val.ValueType == JsonValueType.Object ? GetInt(val.GetObject(), "reposts_count") : post.RepostsCount + 1;
         }
 
-        public async Task<List<VkComment>> GetCommentsAsync(long ownerId, long postId, int count)
+        public async Task<List<VkComment>> GetCommentsAsync(long ownerId, long postId, int count, int offset = 0)
         {
             IJsonValue val = await CallAsync("wall.getComments", new Dictionary<string, string>
             {
                 { "owner_id", ownerId.ToString() },
                 { "post_id", postId.ToString() },
                 { "extended", "1" },
-                { "count", count.ToString() }
+                { "count", count.ToString() },
+                { "offset", offset.ToString() }
             });
             JsonObject obj = val.GetObject();
             Dictionary<long, Tuple<string, string>> authors = BuildAuthorMap(obj);
@@ -426,13 +427,14 @@ namespace VKMetroW10M.Services
             });
         }
 
-        public async Task<List<VkPost>> GetFavePostsAsync(int count)
+        public async Task<List<VkPost>> GetFavePostsAsync(int count, int offset = 0)
         {
             IJsonValue val = await CallAsync("fave.get", new Dictionary<string, string>
             {
                 { "item_type", "post" },
                 { "extended", "1" },
-                { "count", count.ToString() }
+                { "count", count.ToString() },
+                { "offset", offset.ToString() }
             });
             JsonObject obj = val.GetObject();
             Dictionary<long, Tuple<string, string>> authors = BuildAuthorMap(obj);
@@ -608,10 +610,10 @@ namespace VKMetroW10M.Services
             await CallAsync("friends.delete", new Dictionary<string, string> { { "user_id", userId.ToString() } });
         }
 
-        public async Task<List<VkVideo>> GetVideosAsync(string query, int count, string filterMode = "all")
+        public async Task<List<VkVideo>> GetVideosAsync(string query, int count, string filterMode = "all", int offset = 0)
         {
             string method = string.IsNullOrWhiteSpace(query) ? "video.get" : "video.search";
-            Dictionary<string, string> args = new Dictionary<string, string> { { "count", count.ToString() } };
+            Dictionary<string, string> args = new Dictionary<string, string> { { "count", count.ToString() }, { "offset", offset.ToString() } };
             if (!string.IsNullOrWhiteSpace(query))
             {
                 args["q"] = query;
@@ -684,9 +686,9 @@ namespace VKMetroW10M.Services
             return list;
         }
 
-        public async Task<List<VkVideo>> GetVideosByAlbumAsync(long albumId, int count)
+        public async Task<List<VkVideo>> GetVideosByAlbumAsync(long albumId, int count, int offset = 0)
         {
-            Dictionary<string, string> args = new Dictionary<string, string> { { "count", count.ToString() } };
+            Dictionary<string, string> args = new Dictionary<string, string> { { "count", count.ToString() }, { "offset", offset.ToString() } };
             if (albumId != 0) args["album_id"] = albumId.ToString();
             IJsonValue val = await CallAsync("video.get", args);
             JsonObject obj = val.GetObject();
@@ -773,14 +775,15 @@ namespace VKMetroW10M.Services
             });
         }
 
-        public async Task<List<VkPost>> SearchWallAsync(long ownerId, string query, int count)
+        public async Task<List<VkPost>> SearchWallAsync(long ownerId, string query, int count, int offset = 0)
         {
             IJsonValue val = await CallAsync("wall.search", new Dictionary<string, string>
             {
                 { "owner_id", ownerId.ToString() },
                 { "query", query },
                 { "extended", "1" },
-                { "count", count.ToString() }
+                { "count", count.ToString() },
+                { "offset", offset.ToString() }
             });
             JsonObject obj = val.GetObject();
             Dictionary<long, Tuple<string, string>> authors = BuildAuthorMap(obj);
@@ -858,7 +861,7 @@ namespace VKMetroW10M.Services
             return list;
         }
 
-        public async Task<List<VkPhoto>> GetPhotosAsync(long albumId, int count)
+        public async Task<List<VkPhoto>> GetPhotosAsync(long albumId, int count, int offset = 0)
         {
             IJsonValue val;
             if (albumId > 0)
@@ -867,12 +870,13 @@ namespace VKMetroW10M.Services
                 {
                     { "album_id", albumId.ToString() },
                     { "rev", "1" },
-                    { "count", count.ToString() }
+                    { "count", count.ToString() },
+                    { "offset", offset.ToString() }
                 });
             }
             else
             {
-                val = await CallAsync("photos.getAll", new Dictionary<string, string> { { "count", count.ToString() } });
+                val = await CallAsync("photos.getAll", new Dictionary<string, string> { { "count", count.ToString() }, { "offset", offset.ToString() } });
             }
             JsonObject obj = val.GetObject();
             List<VkPhoto> list = new List<VkPhoto>();
@@ -897,10 +901,10 @@ namespace VKMetroW10M.Services
             return list;
         }
 
-        public async Task<List<VkGroup>> GetGroupsAsync(string query, int count)
+        public async Task<List<VkGroup>> GetGroupsAsync(string query, int count, int offset = 0)
         {
             string method = string.IsNullOrWhiteSpace(query) ? "groups.get" : "groups.search";
-            Dictionary<string, string> args = new Dictionary<string, string> { { "count", count.ToString() } };
+            Dictionary<string, string> args = new Dictionary<string, string> { { "count", count.ToString() }, { "offset", offset.ToString() } };
             if (string.IsNullOrWhiteSpace(query)) { args["extended"] = "1"; args["fields"] = "members_count"; }
             else { args["q"] = query; }
             IJsonValue val = await CallAsync(method, args);
@@ -1011,15 +1015,70 @@ namespace VKMetroW10M.Services
             return posts;
         }
 
-        public async Task<List<VkUser>> SearchUsersAsync(string query, int count)
+        public async Task<List<VkUser>> SearchUsersAsync(string query, int count, int offset = 0)
         {
             IJsonValue val = await CallAsync("users.search", new Dictionary<string, string>
             {
                 { "q", query },
                 { "fields", "photo_100,online,status,city,bdate" },
-                { "count", count.ToString() }
+                { "count", count.ToString() },
+                { "offset", offset.ToString() }
             });
             return ParseUsersFromResponse(val);
+        }
+
+        public async Task<List<VkGroup>> SearchGroupsAsync(string query, int count, int offset = 0)
+        {
+            IJsonValue val = await CallAsync("groups.search", new Dictionary<string, string>
+            {
+                { "q", query },
+                { "count", count.ToString() },
+                { "offset", offset.ToString() }
+            });
+            List<VkGroup> list = new List<VkGroup>();
+            if (val.ValueType != JsonValueType.Object) return list;
+            JsonObject obj = val.GetObject();
+            if (obj.ContainsKey("items") && obj["items"].ValueType == JsonValueType.Array)
+            {
+                foreach (IJsonValue iv in obj["items"].GetArray())
+                {
+                    if (iv.ValueType != JsonValueType.Object) continue;
+                    JsonObject o = iv.GetObject();
+                    list.Add(new VkGroup
+                    {
+                        Id = GetLong(o, "id"),
+                        Name = GetStr(o, "name"),
+                        ScreenName = GetStr(o, "screen_name"),
+                        PhotoUrl = GetStr(o, "photo_100"),
+                        MembersCount = GetInt(o, "members_count"),
+                        IsMember = GetInt(o, "is_member") == 1
+                    });
+                }
+            }
+            return list;
+        }
+
+        public async Task<Tuple<List<VkPost>, string>> SearchPostsPagedAsync(string query, string startFrom, int count)
+        {
+            Dictionary<string, string> args = new Dictionary<string, string>
+            {
+                { "q", query },
+                { "extended", "1" },
+                { "count", count.ToString() }
+            };
+            if (!string.IsNullOrWhiteSpace(startFrom)) args["start_from"] = startFrom;
+            IJsonValue val = await CallAsync("newsfeed.search", args);
+            JsonObject obj = val.GetObject();
+            Dictionary<long, Tuple<string, string>> authors = BuildAuthorMap(obj);
+            List<VkPost> posts = new List<VkPost>();
+            if (obj.ContainsKey("items") && obj["items"].ValueType == JsonValueType.Array)
+            {
+                foreach (IJsonValue iv in obj["items"].GetArray())
+                {
+                    if (iv.ValueType == JsonValueType.Object) posts.Add(ParsePost(iv.GetObject(), authors));
+                }
+            }
+            return Tuple.Create(posts, GetStr(obj, "next_from"));
         }
 
         public async Task<byte[]> DownloadBytesAsync(string url)
