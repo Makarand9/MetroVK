@@ -14,6 +14,7 @@ namespace VKMetroW10M.Services
         private const string ApiBase = "https://api.vk.com/method/";
         private const string ApiVersion = "5.199";
         private readonly HttpClient _http;
+        private readonly HttpClient _mediaHttp;
         private string _token = "";
         private readonly Dictionary<string, string> _translateCache = new Dictionary<string, string>();
 
@@ -21,7 +22,11 @@ namespace VKMetroW10M.Services
         {
             _http = new HttpClient();
             _http.Timeout = TimeSpan.FromSeconds(25);
-            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "VKMetroW10M/0.0.2.14 (Windows 10 Mobile)");
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "VKMetroW10M/0.0.2.15 (Windows 10 Mobile)");
+
+            _mediaHttp = new HttpClient();
+            _mediaHttp.Timeout = TimeSpan.FromSeconds(25);
+            _mediaHttp.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "VKAndroidApp/5.52-4543 (Android 9; SDK 28; arm64-v8a; Nokia Lumia; en; 1920x1080)");
         }
 
         public void SetToken(string token) { _token = token != null ? token.Trim() : ""; }
@@ -174,7 +179,7 @@ namespace VKMetroW10M.Services
             return text;
         }
 
-        private async Task<IJsonValue> CallAsync(string method, Dictionary<string, string> args)
+        private async Task<IJsonValue> CallAsync(string method, Dictionary<string, string> args, bool useMediaUa = false)
         {
             if (string.IsNullOrWhiteSpace(_token)) throw new Exception("Not signed in. Paste your VK token in Settings.");
             List<KeyValuePair<string, string>> form = new List<KeyValuePair<string, string>>();
@@ -189,21 +194,31 @@ namespace VKMetroW10M.Services
             form.Add(new KeyValuePair<string, string>("lang", "en"));
             form.Add(new KeyValuePair<string, string>("v", ApiVersion));
 
-            HttpResponseMessage resp;
-            try { resp = await _http.PostAsync(ApiBase + method, new FormUrlEncodedContent(form)); }
-            catch { resp = await _http.PostAsync("https://api.vk.ru/method/" + method, new FormUrlEncodedContent(form)); }
-            string body = await resp.Content.ReadAsStringAsync();
-            JsonObject root;
-            if (!JsonObject.TryParse(body, out root)) throw new Exception("Invalid JSON from VK (" + (int)resp.StatusCode + ").");
-            if (root.ContainsKey("error") && root["error"].ValueType == JsonValueType.Object)
+            HttpClient client = useMediaUa ? _mediaHttp : _http;
+            for (int attempt = 0; attempt < 3; attempt++)
             {
-                JsonObject err = root["error"].GetObject();
-                int code = GetInt(err, "error_code");
-                string msg = GetStr(err, "error_msg");
-                throw new Exception("VK API error " + code + ": " + msg);
+                HttpResponseMessage resp;
+                try { resp = await client.PostAsync(ApiBase + method, new FormUrlEncodedContent(form)); }
+                catch { resp = await client.PostAsync("https://api.vk.ru/method/" + method, new FormUrlEncodedContent(form)); }
+                string body = await resp.Content.ReadAsStringAsync();
+                JsonObject root;
+                if (!JsonObject.TryParse(body, out root)) throw new Exception("Invalid JSON from VK (" + (int)resp.StatusCode + ").");
+                if (root.ContainsKey("error") && root["error"].ValueType == JsonValueType.Object)
+                {
+                    JsonObject err = root["error"].GetObject();
+                    int code = GetInt(err, "error_code");
+                    string msg = GetStr(err, "error_msg");
+                    if (code == 6 && attempt < 2)
+                    {
+                        await Task.Delay(450 * (attempt + 1));
+                        continue;
+                    }
+                    throw new Exception("VK API error " + code + ": " + msg);
+                }
+                if (!root.ContainsKey("response")) throw new Exception("VK response missing payload.");
+                return root["response"];
             }
-            if (!root.ContainsKey("response")) throw new Exception("VK response missing payload.");
-            return root["response"];
+            throw new Exception("VK API rate limit exceeded. Try again.");
         }
 
         public async Task<VkUser> GetCurrentUserAsync()
@@ -320,16 +335,18 @@ namespace VKMetroW10M.Services
             return combined;
         }
 
-        public async Task<List<VkPost>> GetWallAsync(long ownerId, int count, int offset = 0)
+        public async Task<Tuple<List<VkPost>, int>> GetWallPageAsync(long ownerId, int count, int offset = 0)
         {
             IJsonValue val = await CallAsync("wall.get", new Dictionary<string, string>
             {
                 { "owner_id", ownerId.ToString() },
+                { "filter", "all" },
                 { "extended", "1" },
                 { "count", count.ToString() },
                 { "offset", offset.ToString() }
             });
             JsonObject obj = val.GetObject();
+            int totalCount = GetInt(obj, "count");
             Dictionary<long, Tuple<string, string>> authors = BuildAuthorMap(obj);
             List<VkPost> posts = new List<VkPost>();
             if (obj.ContainsKey("items") && obj["items"].ValueType == JsonValueType.Array)
@@ -339,7 +356,13 @@ namespace VKMetroW10M.Services
                     if (iv.ValueType == JsonValueType.Object) posts.Add(ParsePost(iv.GetObject(), authors));
                 }
             }
-            return posts;
+            return new Tuple<List<VkPost>, int>(posts, totalCount);
+        }
+
+        public async Task<List<VkPost>> GetWallAsync(long ownerId, int count, int offset = 0)
+        {
+            Tuple<List<VkPost>, int> page = await GetWallPageAsync(ownerId, count, offset);
+            return page.Item1;
         }
 
         public async Task<long> CreateWallPostAsync(string message)
@@ -610,6 +633,53 @@ namespace VKMetroW10M.Services
             await CallAsync("friends.delete", new Dictionary<string, string> { { "user_id", userId.ToString() } });
         }
 
+        private VkVideo ParseVideoObject(JsonObject o)
+        {
+            VkVideo v = new VkVideo
+            {
+                OwnerId = GetLong(o, "owner_id"),
+                VideoId = GetLong(o, "id"),
+                AccessKey = GetStr(o, "access_key"),
+                Title = GetStr(o, "title"),
+                PlayerUrl = GetStr(o, "player"),
+                DurationSec = GetInt(o, "duration"),
+                Views = GetInt(o, "views")
+            };
+            if (o.ContainsKey("image") && o["image"].ValueType == JsonValueType.Array && o["image"].GetArray().Count > 0)
+            {
+                JsonArray imgs = o["image"].GetArray();
+                if (imgs[imgs.Count - 1].ValueType == JsonValueType.Object)
+                    v.ThumbUrl = GetStr(imgs[imgs.Count - 1].GetObject(), "url");
+            }
+            if (o.ContainsKey("files") && o["files"].ValueType == JsonValueType.Object)
+            {
+                JsonObject f = o["files"].GetObject();
+                string[,] ordered = new string[,]
+                {
+                    { "mp4_1080", "1080p" },
+                    { "mp4_720", "720p" },
+                    { "mp4_480", "480p" },
+                    { "mp4_360", "360p" },
+                    { "mp4_240", "240p" },
+                    { "hls", "HLS" },
+                    { "mp4_1440", "1440p" },
+                    { "mp4_2160", "4K" }
+                };
+                for (int i = 0; i < ordered.GetLength(0); i++)
+                {
+                    string k = ordered[i, 0];
+                    string label = ordered[i, 1];
+                    string u = GetStr(f, k);
+                    if (!string.IsNullOrWhiteSpace(u))
+                    {
+                        v.StreamUrls[label] = u;
+                        if (string.IsNullOrWhiteSpace(v.DirectMp4Url)) v.DirectMp4Url = u;
+                    }
+                }
+            }
+            return v;
+        }
+
         public async Task<List<VkVideo>> GetVideosAsync(string query, int count, string filterMode = "all", int offset = 0)
         {
             string method = string.IsNullOrWhiteSpace(query) ? "video.get" : "video.search";
@@ -621,43 +691,38 @@ namespace VKMetroW10M.Services
                 else if (filterMode == "short") args["filters"] = "short";
                 else if (filterMode == "long") args["filters"] = "long";
             }
-            IJsonValue val = await CallAsync(method, args);
+            IJsonValue val = await CallAsync(method, args, true);
             JsonObject obj = val.GetObject();
             List<VkVideo> list = new List<VkVideo>();
             if (obj.ContainsKey("items") && obj["items"].ValueType == JsonValueType.Array)
             {
                 foreach (IJsonValue iv in obj["items"].GetArray())
                 {
-                    if (iv.ValueType != JsonValueType.Object) continue;
-                    JsonObject o = iv.GetObject();
-                    VkVideo v = new VkVideo
-                    {
-                        OwnerId = GetLong(o, "owner_id"),
-                        VideoId = GetLong(o, "id"),
-                        Title = GetStr(o, "title"),
-                        PlayerUrl = GetStr(o, "player"),
-                        DurationSec = GetInt(o, "duration"),
-                        Views = GetInt(o, "views")
-                    };
-                    if (o.ContainsKey("image") && o["image"].ValueType == JsonValueType.Array && o["image"].GetArray().Count > 0)
-                    {
-                        JsonArray imgs = o["image"].GetArray();
-                        v.ThumbUrl = GetStr(imgs[imgs.Count - 1].GetObject(), "url");
-                    }
-                    if (o.ContainsKey("files") && o["files"].ValueType == JsonValueType.Object)
-                    {
-                        JsonObject f = o["files"].GetObject();
-                        string[] keys = { "mp4_2160", "mp4_1440", "mp4_1080", "hls", "mp4_720", "mp4_480", "mp4_360", "mp4_240" };
-                        foreach (string k in keys)
-                        {
-                            string u = GetStr(f, k);
-                            if (!string.IsNullOrWhiteSpace(u)) { v.DirectMp4Url = u; break; }
-                        }
-                    }
-                    list.Add(v);
+                    if (iv.ValueType == JsonValueType.Object) list.Add(ParseVideoObject(iv.GetObject()));
                 }
             }
             return list;
+        }
+
+        public async Task<Tuple<List<VkVideo>, int>> GetOwnerVideosAsync(long ownerId, int count, int offset = 0)
+        {
+            IJsonValue val = await CallAsync("video.get", new Dictionary<string, string>
+            {
+                { "owner_id", ownerId.ToString() },
+                { "count", count.ToString() },
+                { "offset", offset.ToString() }
+            }, true);
+            JsonObject obj = val.GetObject();
+            int total = GetInt(obj, "count");
+            List<VkVideo> list = new List<VkVideo>();
+            if (obj.ContainsKey("items") && obj["items"].ValueType == JsonValueType.Array)
+            {
+                foreach (IJsonValue iv in obj["items"].GetArray())
+                {
+                    if (iv.ValueType == JsonValueType.Object) list.Add(ParseVideoObject(iv.GetObject()));
+                }
+            }
+            return new Tuple<List<VkVideo>, int>(list, total);
         }
 
         public async Task<List<VkAlbum>> GetVideoAlbumsAsync(int count)
@@ -665,7 +730,7 @@ namespace VKMetroW10M.Services
             IJsonValue val = await CallAsync("video.getAlbums", new Dictionary<string, string>
             {
                 { "count", count.ToString() }
-            });
+            }, true);
             List<VkAlbum> list = new List<VkAlbum>();
             if (val.ValueType != JsonValueType.Object) return list;
             JsonObject obj = val.GetObject();
@@ -690,69 +755,107 @@ namespace VKMetroW10M.Services
         {
             Dictionary<string, string> args = new Dictionary<string, string> { { "count", count.ToString() }, { "offset", offset.ToString() } };
             if (albumId != 0) args["album_id"] = albumId.ToString();
-            IJsonValue val = await CallAsync("video.get", args);
+            IJsonValue val = await CallAsync("video.get", args, true);
             JsonObject obj = val.GetObject();
             List<VkVideo> list = new List<VkVideo>();
             if (obj.ContainsKey("items") && obj["items"].ValueType == JsonValueType.Array)
             {
                 foreach (IJsonValue iv in obj["items"].GetArray())
                 {
-                    if (iv.ValueType != JsonValueType.Object) continue;
-                    JsonObject o = iv.GetObject();
-                    VkVideo v = new VkVideo
-                    {
-                        OwnerId = GetLong(o, "owner_id"),
-                        VideoId = GetLong(o, "id"),
-                        Title = GetStr(o, "title"),
-                        PlayerUrl = GetStr(o, "player"),
-                        DurationSec = GetInt(o, "duration"),
-                        Views = GetInt(o, "views")
-                    };
-                    if (o.ContainsKey("image") && o["image"].ValueType == JsonValueType.Array)
-                    {
-                        JsonArray imgs = o["image"].GetArray();
-                        if (imgs.Count > 0 && imgs[imgs.Count - 1].ValueType == JsonValueType.Object)
-                            v.ThumbUrl = GetStr(imgs[imgs.Count - 1].GetObject(), "url");
-                    }
-                    if (o.ContainsKey("files") && o["files"].ValueType == JsonValueType.Object)
-                    {
-                        JsonObject f = o["files"].GetObject();
-                        string[] keys = { "mp4_2160", "mp4_1440", "mp4_1080", "hls", "mp4_720", "mp4_480", "mp4_360", "mp4_240" };
-                        foreach (string k in keys) { string u = GetStr(f, k); if (!string.IsNullOrWhiteSpace(u)) { v.DirectMp4Url = u; break; } }
-                    }
-                    list.Add(v);
+                    if (iv.ValueType == JsonValueType.Object) list.Add(ParseVideoObject(iv.GetObject()));
                 }
             }
             return list;
         }
 
-        public async Task<VkVideo> GetSingleVideoAsync(long ownerId, long videoId)
+        public async Task<VkVideo> GetSingleVideoAsync(long ownerId, long videoId, string accessKey = "")
         {
+            string vidParam = string.IsNullOrWhiteSpace(accessKey)
+                ? (ownerId + "_" + videoId)
+                : (ownerId + "_" + videoId + "_" + accessKey);
             IJsonValue val = await CallAsync("video.get", new Dictionary<string, string>
             {
-                { "videos", ownerId + "_" + videoId }
-            });
+                { "videos", vidParam }
+            }, true);
             JsonObject obj = val.GetObject();
             if (obj.ContainsKey("items") && obj["items"].ValueType == JsonValueType.Array && obj["items"].GetArray().Count > 0)
             {
-                JsonObject o = obj["items"].GetArray()[0].GetObject();
-                VkVideo v = new VkVideo
-                {
-                    OwnerId = GetLong(o, "owner_id"),
-                    VideoId = GetLong(o, "id"),
-                    Title = GetStr(o, "title"),
-                    PlayerUrl = GetStr(o, "player"),
-                    DurationSec = GetInt(o, "duration"),
-                    Views = GetInt(o, "views")
-                };
-                if (o.ContainsKey("files") && o["files"].ValueType == JsonValueType.Object)
-                {
-                    JsonObject f = o["files"].GetObject();
-                    string[] keys = { "mp4_2160", "mp4_1440", "mp4_1080", "hls", "mp4_720", "mp4_480", "mp4_360", "mp4_240" };
-                    foreach (string k in keys) { string u = GetStr(f, k); if (!string.IsNullOrWhiteSpace(u)) { v.DirectMp4Url = u; break; } }
-                }
-                return v;
+                if (obj["items"].GetArray()[0].ValueType == JsonValueType.Object)
+                    return ParseVideoObject(obj["items"].GetArray()[0].GetObject());
             }
+            return null;
+        }
+
+        private VkAudio ParseAudioObject(JsonObject o)
+        {
+            return new VkAudio
+            {
+                OwnerId = GetLong(o, "owner_id"),
+                AudioId = GetLong(o, "id"),
+                AccessKey = GetStr(o, "access_key"),
+                Artist = GetStr(o, "artist"),
+                Title = GetStr(o, "title"),
+                DurationSec = GetInt(o, "duration"),
+                Url = GetStr(o, "url")
+            };
+        }
+
+        public async Task<Tuple<List<VkAudio>, int>> GetAudioAsync(long? ownerId, int count, int offset = 0)
+        {
+            Dictionary<string, string> args = new Dictionary<string, string>
+            {
+                { "count", count.ToString() },
+                { "offset", offset.ToString() }
+            };
+            if (ownerId.HasValue) args["owner_id"] = ownerId.Value.ToString();
+            IJsonValue val = await CallAsync("audio.get", args, true);
+            JsonObject obj = val.GetObject();
+            int total = GetInt(obj, "count");
+            List<VkAudio> list = new List<VkAudio>();
+            if (obj.ContainsKey("items") && obj["items"].ValueType == JsonValueType.Array)
+            {
+                foreach (IJsonValue iv in obj["items"].GetArray())
+                {
+                    if (iv.ValueType == JsonValueType.Object) list.Add(ParseAudioObject(iv.GetObject()));
+                }
+            }
+            return new Tuple<List<VkAudio>, int>(list, total);
+        }
+
+        public async Task<Tuple<List<VkAudio>, int>> SearchAudioAsync(string query, int count, int offset = 0)
+        {
+            IJsonValue val = await CallAsync("audio.search", new Dictionary<string, string>
+            {
+                { "q", query },
+                { "auto_complete", "1" },
+                { "sort", "2" },
+                { "count", count.ToString() },
+                { "offset", offset.ToString() }
+            }, true);
+            JsonObject obj = val.GetObject();
+            int total = GetInt(obj, "count");
+            List<VkAudio> list = new List<VkAudio>();
+            if (obj.ContainsKey("items") && obj["items"].ValueType == JsonValueType.Array)
+            {
+                foreach (IJsonValue iv in obj["items"].GetArray())
+                {
+                    if (iv.ValueType == JsonValueType.Object) list.Add(ParseAudioObject(iv.GetObject()));
+                }
+            }
+            return new Tuple<List<VkAudio>, int>(list, total);
+        }
+
+        public async Task<VkAudio> GetAudioByIdAsync(long ownerId, long audioId, string accessKey = "")
+        {
+            string audParam = string.IsNullOrWhiteSpace(accessKey)
+                ? (ownerId + "_" + audioId)
+                : (ownerId + "_" + audioId + "_" + accessKey);
+            IJsonValue val = await CallAsync("audio.getById", new Dictionary<string, string>
+            {
+                { "audios", audParam }
+            }, true);
+            if (val.ValueType == JsonValueType.Array && val.GetArray().Count > 0 && val.GetArray()[0].ValueType == JsonValueType.Object)
+                return ParseAudioObject(val.GetArray()[0].GetObject());
             return null;
         }
 
@@ -775,7 +878,7 @@ namespace VKMetroW10M.Services
             });
         }
 
-        public async Task<List<VkPost>> SearchWallAsync(long ownerId, string query, int count, int offset = 0)
+        public async Task<Tuple<List<VkPost>, int>> SearchWallPageAsync(long ownerId, string query, int count, int offset = 0)
         {
             IJsonValue val = await CallAsync("wall.search", new Dictionary<string, string>
             {
@@ -786,6 +889,7 @@ namespace VKMetroW10M.Services
                 { "offset", offset.ToString() }
             });
             JsonObject obj = val.GetObject();
+            int total = GetInt(obj, "count");
             Dictionary<long, Tuple<string, string>> authors = BuildAuthorMap(obj);
             List<VkPost> posts = new List<VkPost>();
             if (obj.ContainsKey("items") && obj["items"].ValueType == JsonValueType.Array)
@@ -795,7 +899,13 @@ namespace VKMetroW10M.Services
                     if (iv.ValueType == JsonValueType.Object) posts.Add(ParsePost(iv.GetObject(), authors));
                 }
             }
-            return posts;
+            return new Tuple<List<VkPost>, int>(posts, total);
+        }
+
+        public async Task<List<VkPost>> SearchWallAsync(long ownerId, string query, int count, int offset = 0)
+        {
+            Tuple<List<VkPost>, int> page = await SearchWallPageAsync(ownerId, query, count, offset);
+            return page.Item1;
         }
 
         public async Task IgnoreNewsSourceAsync(long ownerId, long postId)
@@ -901,6 +1011,53 @@ namespace VKMetroW10M.Services
             return list;
         }
 
+        public async Task<Tuple<List<VkPhoto>, int>> GetOwnerPhotosAsync(long ownerId, int count, int offset = 0)
+        {
+            IJsonValue val;
+            try
+            {
+                val = await CallAsync("photos.getAll", new Dictionary<string, string>
+                {
+                    { "owner_id", ownerId.ToString() },
+                    { "count", count.ToString() },
+                    { "offset", offset.ToString() }
+                });
+            }
+            catch
+            {
+                val = await CallAsync("photos.get", new Dictionary<string, string>
+                {
+                    { "owner_id", ownerId.ToString() },
+                    { "album_id", "wall" },
+                    { "rev", "1" },
+                    { "count", count.ToString() },
+                    { "offset", offset.ToString() }
+                });
+            }
+            JsonObject obj = val.GetObject();
+            int total = GetInt(obj, "count");
+            List<VkPhoto> list = new List<VkPhoto>();
+            if (obj.ContainsKey("items") && obj["items"].ValueType == JsonValueType.Array)
+            {
+                foreach (IJsonValue iv in obj["items"].GetArray())
+                {
+                    if (iv.ValueType != JsonValueType.Object) continue;
+                    JsonObject o = iv.GetObject();
+                    Tuple<string, string> urls = ExtractPhotoUrls(o);
+                    list.Add(new VkPhoto
+                    {
+                        OwnerId = GetLong(o, "owner_id"),
+                        PhotoId = GetLong(o, "id"),
+                        ThumbUrl = urls.Item1,
+                        FullUrl = urls.Item2,
+                        Caption = GetStr(o, "text"),
+                        DateUnix = GetLong(o, "date")
+                    });
+                }
+            }
+            return new Tuple<List<VkPhoto>, int>(list, total);
+        }
+
         public async Task<List<VkGroup>> GetGroupsAsync(string query, int count, int offset = 0)
         {
             string method = string.IsNullOrWhiteSpace(query) ? "groups.get" : "groups.search";
@@ -963,10 +1120,13 @@ namespace VKMetroW10M.Services
             return list;
         }
 
-        public async Task<List<VkNotification>> GetNotificationsAsync(int count)
+        public async Task<Tuple<List<VkNotification>, string>> GetNotificationsPagedAsync(string startFrom, int count)
         {
-            IJsonValue val = await CallAsync("notifications.get", new Dictionary<string, string> { { "count", count.ToString() } });
+            Dictionary<string, string> args = new Dictionary<string, string> { { "count", count.ToString() } };
+            if (!string.IsNullOrWhiteSpace(startFrom)) args["start_from"] = startFrom;
+            IJsonValue val = await CallAsync("notifications.get", args);
             JsonObject obj = val.GetObject();
+            string nextFrom = GetStr(obj, "next_from");
             Dictionary<long, Tuple<string, string>> authors = BuildAuthorMap(obj);
             List<VkNotification> list = new List<VkNotification>();
             if (obj.ContainsKey("items") && obj["items"].ValueType == JsonValueType.Array)
@@ -991,7 +1151,13 @@ namespace VKMetroW10M.Services
                     list.Add(new VkNotification { Type = type, DateUnix = date, Summary = summary });
                 }
             }
-            return list;
+            return new Tuple<List<VkNotification>, string>(list, nextFrom);
+        }
+
+        public async Task<List<VkNotification>> GetNotificationsAsync(int count)
+        {
+            Tuple<List<VkNotification>, string> res = await GetNotificationsPagedAsync("", count);
+            return res.Item1;
         }
 
         public async Task<List<VkPost>> SearchPostsAsync(string query, int count)
@@ -1204,10 +1370,31 @@ namespace VKMetroW10M.Services
                         {
                             if (chAttVal.ValueType != JsonValueType.Object) continue;
                             JsonObject chAtt = chAttVal.GetObject();
-                            if (GetStr(chAtt, "type") == "photo" && chAtt.ContainsKey("photo") && chAtt["photo"].ValueType == JsonValueType.Object)
+                            string chType = GetStr(chAtt, "type");
+                            if (chType == "photo" && string.IsNullOrWhiteSpace(p.RepostPhotoUrl) && chAtt.ContainsKey("photo") && chAtt["photo"].ValueType == JsonValueType.Object)
                             {
                                 string pu = ExtractPhotoUrls(chAtt["photo"].GetObject()).Item2;
-                                if (!string.IsNullOrWhiteSpace(pu)) { p.RepostPhotoUrl = pu; break; }
+                                if (!string.IsNullOrWhiteSpace(pu)) p.RepostPhotoUrl = pu;
+                            }
+                            else if (chType == "video" && string.IsNullOrWhiteSpace(p.VideoTitle) && chAtt.ContainsKey("video") && chAtt["video"].ValueType == JsonValueType.Object)
+                            {
+                                JsonObject vo = chAtt["video"].GetObject();
+                                p.VideoTitle = GetStr(vo, "title");
+                                p.VideoOwnerId = GetLong(vo, "owner_id");
+                                p.VideoId = GetLong(vo, "id");
+                                p.VideoAccessKey = GetStr(vo, "access_key");
+                                p.VideoPlayerUrl = "https://vk.com/video" + p.VideoOwnerId + "_" + p.VideoId;
+                            }
+                            else if (chType == "audio" && string.IsNullOrWhiteSpace(p.AudioTitle) && chAtt.ContainsKey("audio") && chAtt["audio"].ValueType == JsonValueType.Object)
+                            {
+                                JsonObject ao = chAtt["audio"].GetObject();
+                                string artist = GetStr(ao, "artist");
+                                string title = GetStr(ao, "title");
+                                p.AudioTitle = (artist + " - " + title).Trim(' ', '-');
+                                p.AudioUrl = GetStr(ao, "url");
+                                p.AudioOwnerId = GetLong(ao, "owner_id");
+                                p.AudioId = GetLong(ao, "id");
+                                p.AudioAccessKey = GetStr(ao, "access_key");
                             }
                         }
                     }
@@ -1232,6 +1419,7 @@ namespace VKMetroW10M.Services
                         p.VideoTitle = GetStr(vo, "title");
                         p.VideoOwnerId = GetLong(vo, "owner_id");
                         p.VideoId = GetLong(vo, "id");
+                        p.VideoAccessKey = GetStr(vo, "access_key");
                         p.VideoPlayerUrl = "https://vk.com/video" + p.VideoOwnerId + "_" + p.VideoId;
                     }
                     else if (type == "audio" && att.ContainsKey("audio") && att["audio"].ValueType == JsonValueType.Object)
@@ -1241,6 +1429,9 @@ namespace VKMetroW10M.Services
                         string title = GetStr(ao, "title");
                         p.AudioTitle = (artist + " - " + title).Trim(' ', '-');
                         p.AudioUrl = GetStr(ao, "url");
+                        p.AudioOwnerId = GetLong(ao, "owner_id");
+                        p.AudioId = GetLong(ao, "id");
+                        p.AudioAccessKey = GetStr(ao, "access_key");
                     }
                     else if (type == "poll" && att.ContainsKey("poll") && att["poll"].ValueType == JsonValueType.Object)
                     {

@@ -8,6 +8,7 @@ using VKMetroW10M.Services;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
 using Windows.Foundation.Metadata;
+using Windows.Media.Streaming.Adaptive;
 using Windows.Storage;
 using Windows.Storage.Pickers;
 using Windows.System;
@@ -41,6 +42,13 @@ namespace VKMetroW10M
         private string _pendingValidationSid = "";
         private string _pendingCaptchaSid = "";
         private List<VkUser> _cachedFriends = new List<VkUser>();
+        private Dictionary<string, string> _currentVideoStreams = new Dictionary<string, string>();
+        private List<string> _currentVideoQualityOrder = new List<string>();
+        private int _currentVideoQualityIdx = 0;
+        private bool _suppressQualityEvent = false;
+        private List<VkAudio> _audioPlaylist = new List<VkAudio>();
+        private int _audioIndex = -1;
+        private bool _isAudioPlaying = false;
 
         private static readonly SolidColorBrush AccentBrush = new SolidColorBrush(Color.FromArgb(255, 0, 119, 255));
         private readonly SolidColorBrush WhiteBrush = new SolidColorBrush(Colors.White);
@@ -77,7 +85,7 @@ namespace VKMetroW10M
                 _api.SetToken(_storage.Settings.AccessToken);
                 HeaderUserTxt.Text = _storage.Settings.UserName ?? "";
                 AccountStatusTxt.Text = "Signed in as " + (_storage.Settings.UserName ?? "VK User");
-                Log("Metro VK v0.0.2.14 ready.");
+                Log("Metro VK v0.0.2.15 ready.");
                 await LoadActivePivotAsync();
                 if (!_storage.Settings.InvisibleMode)
                 {
@@ -86,8 +94,8 @@ namespace VKMetroW10M
             }
             else
             {
-                Log("Metro VK v0.0.2.14 ready. Sign in on settings.");
-                MainPivot.SelectedIndex = 10;
+                Log("Metro VK v0.0.2.15 ready. Sign in on settings.");
+                MainPivot.SelectedIndex = 11;
             }
         }
 
@@ -173,27 +181,29 @@ namespace VKMetroW10M
             else if (idx == 1 && MessagesHost.Children.Count == 0) await LoadMessagesAsync();
             else if (idx == 2 && FriendsHost.Children.Count == 0) await LoadFriendsAsync();
             else if (idx == 3 && VideosHost.Children.Count == 0) await LoadVideosAsync("");
-            else if (idx == 4 && PhotosHost.Children.Count == 0) await LoadPhotosAndAlbumsAsync(0);
-            else if (idx == 5 && GroupsHost.Children.Count == 0) await LoadGroupsAsync("");
-            else if (idx == 6 && DocsHost.Children.Count == 0) await LoadDocsAsync();
-            else if (idx == 7 && FaveHost.Children.Count == 0) await LoadFaveAsync();
-            else if (idx == 8 && AlertsHost.Children.Count == 0) await LoadAlertsAsync();
+            else if (idx == 4 && MusicHost.Children.Count == 0) await LoadMusicAsync("");
+            else if (idx == 5 && PhotosHost.Children.Count == 0) await LoadPhotosAndAlbumsAsync(0);
+            else if (idx == 6 && GroupsHost.Children.Count == 0) await LoadGroupsAsync("");
+            else if (idx == 7 && DocsHost.Children.Count == 0) await LoadDocsAsync();
+            else if (idx == 8 && FaveHost.Children.Count == 0) await LoadFaveAsync();
+            else if (idx == 9 && AlertsHost.Children.Count == 0) await LoadAlertsAsync();
         }
 
         private async void RefreshBtn_Click(object sender, RoutedEventArgs e)
         {
-            if (!_api.HasToken) { MainPivot.SelectedIndex = 10; return; }
+            if (!_api.HasToken) { MainPivot.SelectedIndex = 11; return; }
             int idx = MainPivot.SelectedIndex;
             if (idx == 0) await LoadFeedAsync(false);
             else if (idx == 1) await LoadMessagesAsync();
             else if (idx == 2) await LoadFriendsAsync();
             else if (idx == 3) await LoadVideosAsync(VideoSearchBox.Text);
-            else if (idx == 4) await LoadPhotosAndAlbumsAsync(0);
-            else if (idx == 5) await LoadGroupsAsync(GroupSearchBox.Text);
-            else if (idx == 6) await LoadDocsAsync();
-            else if (idx == 7) await LoadFaveAsync();
-            else if (idx == 8) await LoadAlertsAsync();
-            else if (idx == 9 && !string.IsNullOrWhiteSpace(GlobalSearchBox.Text)) await RunGlobalSearchAsync(GlobalSearchBox.Text);
+            else if (idx == 4) await LoadMusicAsync(MusicSearchBox.Text);
+            else if (idx == 5) await LoadPhotosAndAlbumsAsync(0);
+            else if (idx == 6) await LoadGroupsAsync(GroupSearchBox.Text);
+            else if (idx == 7) await LoadDocsAsync();
+            else if (idx == 8) await LoadFaveAsync();
+            else if (idx == 9) await LoadAlertsAsync();
+            else if (idx == 10 && !string.IsNullOrWhiteSpace(GlobalSearchBox.Text)) await RunGlobalSearchAsync(GlobalSearchBox.Text);
         }
 
         private async Task LoadFeedAsync(bool append)
@@ -372,20 +382,9 @@ namespace VKMetroW10M
                 aSp.Children.Add(new TextBlock { Text = "\uE8D6", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 13, Foreground = AccentBrush, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
                 aSp.Children.Add(new TextBlock { Text = p.AudioTitle, FontSize = 12, Foreground = WhiteBrush, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
                 Button aBtn = new Button { Background = new SolidColorBrush(Colors.Transparent), BorderBrush = LineBrush, BorderThickness = new Thickness(2), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 8), Content = aSp };
-                aBtn.Click += (s, ev) =>
+                aBtn.Click += async (s, ev) =>
                 {
-                    if (!string.IsNullOrWhiteSpace(p.AudioUrl))
-                    {
-                        VideoTitleTxt.Text = p.AudioTitle;
-                        VideoWebPlayer.Visibility = Visibility.Collapsed;
-                        VideoPlayer.Visibility = Visibility.Visible;
-                        VideoPlayer.Source = new Uri(p.AudioUrl);
-                        VideoOverlay.Visibility = Visibility.Visible;
-                    }
-                    else
-                    {
-                        ShowToast("VK restricts audio streams on third-party tokens.");
-                    }
+                    await PlayPostAudioAsync(p);
                 };
                 sp.Children.Add(aBtn);
             }
@@ -813,7 +812,7 @@ namespace VKMetroW10M
                 VkVideo fetched = null;
                 if (p.VideoOwnerId != 0 && p.VideoId != 0)
                 {
-                    try { fetched = await _api.GetSingleVideoAsync(p.VideoOwnerId, p.VideoId); } catch { }
+                    try { fetched = await _api.GetSingleVideoAsync(p.VideoOwnerId, p.VideoId, p.VideoAccessKey); } catch { }
                 }
                 if (fetched != null)
                 {
@@ -821,34 +820,155 @@ namespace VKMetroW10M
                 }
                 else
                 {
-                    await OpenVideoAsync(new VkVideo { OwnerId = p.VideoOwnerId, VideoId = p.VideoId, Title = p.VideoTitle, PlayerUrl = p.VideoPlayerUrl });
+                    await OpenVideoAsync(new VkVideo
+                    {
+                        OwnerId = p.VideoOwnerId,
+                        VideoId = p.VideoId,
+                        AccessKey = p.VideoAccessKey,
+                        Title = p.VideoTitle,
+                        PlayerUrl = p.VideoPlayerUrl
+                    });
                 }
             }
             finally { BusyRing.IsActive = false; }
         }
 
-        private Task OpenVideoAsync(VkVideo v)
+        private async Task OpenVideoAsync(VkVideo v)
         {
+            if (v == null) return;
+            if ((v.StreamUrls == null || v.StreamUrls.Count == 0) && v.OwnerId != 0 && v.VideoId != 0)
+            {
+                try
+                {
+                    VkVideo fresh = await _api.GetSingleVideoAsync(v.OwnerId, v.VideoId, v.AccessKey);
+                    if (fresh != null)
+                    {
+                        if (fresh.StreamUrls != null && fresh.StreamUrls.Count > 0) v.StreamUrls = fresh.StreamUrls;
+                        if (!string.IsNullOrWhiteSpace(fresh.DirectMp4Url)) v.DirectMp4Url = fresh.DirectMp4Url;
+                        if (!string.IsNullOrWhiteSpace(fresh.PlayerUrl)) v.PlayerUrl = fresh.PlayerUrl;
+                        if (string.IsNullOrWhiteSpace(v.Title) && !string.IsNullOrWhiteSpace(fresh.Title)) v.Title = fresh.Title;
+                    }
+                }
+                catch { }
+            }
+
             _activeVideoFallbackUrl = string.IsNullOrWhiteSpace(v.PlayerUrl) ? ("https://vk.com/video" + v.OwnerId + "_" + v.VideoId) : v.PlayerUrl;
             VideoTitleTxt.Text = string.IsNullOrWhiteSpace(v.Title) ? "VK Video" : v.Title;
-            if (!string.IsNullOrWhiteSpace(v.DirectMp4Url))
+
+            _currentVideoStreams = new Dictionary<string, string>();
+            _currentVideoQualityOrder = new List<string>();
+            if (v.StreamUrls != null)
             {
+                foreach (KeyValuePair<string, string> kv in v.StreamUrls)
+                {
+                    if (!string.IsNullOrWhiteSpace(kv.Value))
+                    {
+                        _currentVideoStreams[kv.Key] = kv.Value;
+                        _currentVideoQualityOrder.Add(kv.Key);
+                    }
+                }
+            }
+            if (_currentVideoStreams.Count == 0 && !string.IsNullOrWhiteSpace(v.DirectMp4Url))
+            {
+                string lbl = v.DirectMp4Url.IndexOf(".m3u8", StringComparison.OrdinalIgnoreCase) >= 0 ? "HLS" : "MP4";
+                _currentVideoStreams[lbl] = v.DirectMp4Url;
+                _currentVideoQualityOrder.Add(lbl);
+            }
+
+            if (_currentVideoQualityOrder.Count > 0)
+            {
+                if (_isAudioPlaying)
+                {
+                    try { AudioPlayer.Pause(); _isAudioPlaying = false; AudioPlayPauseIcon.Text = "\uE768"; } catch { }
+                }
+
                 VideoWebPlayer.Visibility = Visibility.Collapsed;
-                VideoWebPlayer.NavigateToString("<html><body style='background:#000'></body></html>");
+                try { VideoWebPlayer.NavigateToString("<html><body style='background:#000'></body></html>"); } catch { }
                 VideoPlayer.Visibility = Visibility.Visible;
-                VideoPlayer.Source = new Uri(v.DirectMp4Url);
                 VideoOverlay.Visibility = Visibility.Visible;
+
+                _suppressQualityEvent = true;
+                VideoQualityPicker.ItemsSource = _currentVideoQualityOrder;
+                int startIdx = _currentVideoQualityOrder.IndexOf("720p");
+                if (startIdx < 0) startIdx = _currentVideoQualityOrder.IndexOf("1080p");
+                if (startIdx < 0) startIdx = 0;
+                _currentVideoQualityIdx = startIdx;
+                VideoQualityPicker.SelectedIndex = startIdx;
+                VideoQualityPicker.Visibility = _currentVideoQualityOrder.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+                _suppressQualityEvent = false;
+
+                await LoadVideoStreamUrlAsync(_currentVideoStreams[_currentVideoQualityOrder[startIdx]], TimeSpan.Zero);
             }
             else
             {
+                VideoQualityPicker.Visibility = Visibility.Collapsed;
                 VideoPlayer.Stop();
                 VideoPlayer.Source = null;
                 VideoPlayer.Visibility = Visibility.Collapsed;
                 VideoWebPlayer.Visibility = Visibility.Visible;
                 VideoWebPlayer.Navigate(new Uri(_activeVideoFallbackUrl));
                 VideoOverlay.Visibility = Visibility.Visible;
+                ShowToast("No direct stream returned by VK; using web fallback.");
             }
-            return Task.FromResult(0);
+        }
+
+        private async Task LoadVideoStreamUrlAsync(string url, TimeSpan resumePos)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return;
+            try
+            {
+                VideoPlayer.Stop();
+                if (url.IndexOf(".m3u8", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    AdaptiveMediaSourceCreationResult res = await AdaptiveMediaSource.CreateFromUriAsync(new Uri(url));
+                    if (res.Status == AdaptiveMediaSourceCreationStatus.Success && res.MediaSource != null)
+                        VideoPlayer.SetMediaStreamSource(res.MediaSource);
+                    else
+                        VideoPlayer.Source = new Uri(url);
+                }
+                else
+                {
+                    VideoPlayer.Source = new Uri(url);
+                }
+                if (resumePos > TimeSpan.Zero) VideoPlayer.Position = resumePos;
+                VideoPlayer.Play();
+            }
+            catch (Exception ex)
+            {
+                Log("Video load err: " + ex.Message);
+            }
+        }
+
+        private async void VideoQualityPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_suppressQualityEvent) return;
+            string q = VideoQualityPicker.SelectedItem as string;
+            if (string.IsNullOrWhiteSpace(q) || !_currentVideoStreams.ContainsKey(q)) return;
+            _currentVideoQualityIdx = _currentVideoQualityOrder.IndexOf(q);
+            TimeSpan pos = VideoPlayer.Position;
+            await LoadVideoStreamUrlAsync(_currentVideoStreams[q], pos);
+        }
+
+        private async void VideoPlayer_MediaFailed(object sender, ExceptionRoutedEventArgs e)
+        {
+            Log("Video stream failed: " + (e != null ? e.ErrorMessage : "unknown"));
+            if (_currentVideoQualityOrder.Count > _currentVideoQualityIdx + 1)
+            {
+                _currentVideoQualityIdx++;
+                string nextQ = _currentVideoQualityOrder[_currentVideoQualityIdx];
+                _suppressQualityEvent = true;
+                VideoQualityPicker.SelectedIndex = _currentVideoQualityIdx;
+                _suppressQualityEvent = false;
+                ShowToast("Switching video quality to " + nextQ + "...");
+                await LoadVideoStreamUrlAsync(_currentVideoStreams[nextQ], TimeSpan.Zero);
+            }
+            else if (!string.IsNullOrWhiteSpace(_activeVideoFallbackUrl))
+            {
+                VideoQualityPicker.Visibility = Visibility.Collapsed;
+                VideoPlayer.Visibility = Visibility.Collapsed;
+                VideoWebPlayer.Visibility = Visibility.Visible;
+                VideoWebPlayer.Navigate(new Uri(_activeVideoFallbackUrl));
+            }
         }
 
         private void CloseVideo()
@@ -856,12 +976,271 @@ namespace VKMetroW10M
             VideoPlayer.Stop();
             VideoPlayer.Source = null;
             VideoPlayer.Visibility = Visibility.Collapsed;
+            VideoQualityPicker.Visibility = Visibility.Collapsed;
             try { VideoWebPlayer.NavigateToString("<html><body style='background:#000'></body></html>"); } catch { }
             VideoWebPlayer.Visibility = Visibility.Collapsed;
             VideoOverlay.Visibility = Visibility.Collapsed;
         }
         private void CloseVideoBtn_Click(object sender, RoutedEventArgs e) { CloseVideo(); }
         private async void OpenVideoBrowserBtn_Click(object sender, RoutedEventArgs e) { if (!string.IsNullOrWhiteSpace(_activeVideoFallbackUrl)) await Launcher.LaunchUriAsync(new Uri(_activeVideoFallbackUrl)); }
+
+        private async void MusicSearchBtn_Click(object sender, RoutedEventArgs e) { await LoadMusicAsync(MusicSearchBox.Text); }
+
+        private async Task LoadMusicAsync(string query)
+        {
+            BusyRing.IsActive = true;
+            try
+            {
+                MusicHost.Children.Clear();
+                string q = query != null ? query.Trim() : "";
+                Tuple<List<VkAudio>, int> page = string.IsNullOrWhiteSpace(q)
+                    ? await _api.GetAudioAsync(null, 100, 0)
+                    : await _api.SearchAudioAsync(q, 100, 0);
+
+                List<VkAudio> tracks = page.Item1;
+                int total = page.Item2;
+                _audioPlaylist = new List<VkAudio>(tracks);
+
+                if (tracks.Count == 0)
+                {
+                    MusicHost.Children.Add(new TextBlock
+                    {
+                        Text = string.IsNullOrWhiteSpace(q) ? "No audio tracks found. Sign in with an official VK client token (e.g. App ID 6287487) for full VK Music access." : "No matching tracks found.",
+                        FontSize = 14,
+                        FontWeight = FontWeights.Light,
+                        Foreground = SubBrush,
+                        TextWrapping = TextWrapping.Wrap
+                    });
+                    return;
+                }
+
+                MusicHost.Children.Add(new TextBlock
+                {
+                    Text = (string.IsNullOrWhiteSpace(q) ? "MY MUSIC" : "SEARCH RESULTS") + "  (" + total + ")",
+                    FontSize = 11,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = AccentBrush,
+                    Margin = new Thickness(0, 0, 0, 8)
+                });
+
+                StackPanel tracksHost = new StackPanel();
+                for (int i = 0; i < tracks.Count; i++) tracksHost.Children.Add(BuildAudioRow(tracks[i], i));
+                MusicHost.Children.Add(tracksHost);
+
+                int offset = 100;
+                if (tracks.Count > 0 && (offset < total || tracks.Count >= 100))
+                {
+                    Button moreAud = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 10, 0, 10), Margin = new Thickness(0, 8, 0, 14), Content = new TextBlock { Text = "load more tracks", FontSize = 13, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
+                    moreAud.Click += async (s, ev) =>
+                    {
+                        BusyRing.IsActive = true;
+                        try
+                        {
+                            Tuple<List<VkAudio>, int> next = string.IsNullOrWhiteSpace(q)
+                                ? await _api.GetAudioAsync(null, 100, offset)
+                                : await _api.SearchAudioAsync(q, 100, offset);
+                            offset += 100;
+                            foreach (VkAudio t in next.Item1)
+                            {
+                                int idx = _audioPlaylist.Count;
+                                _audioPlaylist.Add(t);
+                                tracksHost.Children.Add(BuildAudioRow(t, idx));
+                            }
+                            if (next.Item1.Count == 0 || (next.Item2 > 0 && offset >= next.Item2)) moreAud.Visibility = Visibility.Collapsed;
+                        }
+                        catch (Exception ex) { ShowToast(ex.Message); }
+                        finally { BusyRing.IsActive = false; }
+                    };
+                    MusicHost.Children.Add(moreAud);
+                }
+                Log("Loaded " + tracks.Count + " / " + total + " audio tracks.");
+            }
+            catch (Exception ex)
+            {
+                Log("Music err: " + ex.Message);
+                MusicHost.Children.Add(new TextBlock
+                {
+                    Text = "VK Audio error: " + ex.Message + "
+
+Tip: Sign in with an official VK client token (App ID 6287487) in Settings for full VK Music access.",
+                    FontSize = 13,
+                    Foreground = SubBrush,
+                    TextWrapping = TextWrapping.Wrap
+                });
+            }
+            finally { BusyRing.IsActive = false; }
+        }
+
+        private UIElement BuildAudioRow(VkAudio track, int playlistIndex)
+        {
+            Grid row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            Border iconBox = new Border { Width = 38, Height = 38, Background = new SolidColorBrush(Color.FromArgb(255, 22, 22, 22)), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            iconBox.Child = new TextBlock { Text = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 16, Foreground = AccentBrush, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(iconBox, 0);
+            row.Children.Add(iconBox);
+
+            StackPanel meta = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            meta.Children.Add(new TextBlock { Text = string.IsNullOrWhiteSpace(track.Title) ? "Untitled" : track.Title, FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = WhiteBrush, TextTrimming = TextTrimming.CharacterEllipsis });
+            meta.Children.Add(new TextBlock { Text = string.IsNullOrWhiteSpace(track.Artist) ? "Unknown artist" : track.Artist, FontSize = 12, Foreground = SubBrush, TextTrimming = TextTrimming.CharacterEllipsis });
+            Grid.SetColumn(meta, 1);
+            row.Children.Add(meta);
+
+            TimeSpan dur = TimeSpan.FromSeconds(track.DurationSec);
+            string durStr = dur.TotalHours >= 1 ? dur.ToString(@"h\:mm\:ss") : dur.ToString(@"m\:ss");
+            TextBlock durTxt = new TextBlock { Text = durStr, FontSize = 11, Foreground = SubBrush, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+            Grid.SetColumn(durTxt, 2);
+            row.Children.Add(durTxt);
+
+            Button btn = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0, 2, 0, 2), Content = row };
+            btn.Click += async (s, ev) =>
+            {
+                _audioIndex = playlistIndex;
+                await PlayAudioTrackAsync(track);
+            };
+            return btn;
+        }
+
+        private async Task PlayPostAudioAsync(VkPost p)
+        {
+            VkAudio track = new VkAudio
+            {
+                OwnerId = p.AudioOwnerId,
+                AudioId = p.AudioId,
+                AccessKey = p.AudioAccessKey,
+                Title = p.AudioTitle,
+                Artist = p.AuthorName,
+                Url = p.AudioUrl
+            };
+            int dash = p.AudioTitle != null ? p.AudioTitle.IndexOf(" - ") : -1;
+            if (dash > 0)
+            {
+                track.Artist = p.AudioTitle.Substring(0, dash).Trim();
+                track.Title = p.AudioTitle.Substring(dash + 3).Trim();
+            }
+            _audioPlaylist = new List<VkAudio> { track };
+            _audioIndex = 0;
+            await PlayAudioTrackAsync(track);
+        }
+
+        private async Task PlayAudioTrackAsync(VkAudio track)
+        {
+            if (track == null) return;
+            string url = track.Url;
+            if (string.IsNullOrWhiteSpace(url) && track.OwnerId != 0 && track.AudioId != 0)
+            {
+                BusyRing.IsActive = true;
+                try
+                {
+                    VkAudio fetched = await _api.GetAudioByIdAsync(track.OwnerId, track.AudioId, track.AccessKey);
+                    if (fetched != null && !string.IsNullOrWhiteSpace(fetched.Url))
+                    {
+                        url = fetched.Url;
+                        track.Url = url;
+                    }
+                }
+                catch (Exception ex) { Log("Audio resolve err: " + ex.Message); }
+                finally { BusyRing.IsActive = false; }
+            }
+
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                ShowToast("VK did not return a stream URL for this track.");
+                return;
+            }
+
+            AudioNowTitleTxt.Text = string.IsNullOrWhiteSpace(track.Title) ? "VK Audio" : track.Title;
+            AudioNowArtistTxt.Text = string.IsNullOrWhiteSpace(track.Artist) ? "" : track.Artist;
+            AudioPlayerBar.Visibility = Visibility.Visible;
+
+            try
+            {
+                AudioPlayer.Stop();
+                if (url.IndexOf(".m3u8", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    AdaptiveMediaSourceCreationResult res = await AdaptiveMediaSource.CreateFromUriAsync(new Uri(url));
+                    if (res.Status == AdaptiveMediaSourceCreationStatus.Success && res.MediaSource != null)
+                        AudioPlayer.SetMediaStreamSource(res.MediaSource);
+                    else
+                        AudioPlayer.Source = new Uri(url);
+                }
+                else
+                {
+                    AudioPlayer.Source = new Uri(url);
+                }
+                AudioPlayer.Play();
+                _isAudioPlaying = true;
+                AudioPlayPauseIcon.Text = "";
+            }
+            catch (Exception ex)
+            {
+                Log("Audio play err: " + ex.Message);
+                ShowToast("Audio playback error: " + ex.Message);
+            }
+        }
+
+        private void AudioPlayPauseBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isAudioPlaying)
+            {
+                AudioPlayer.Pause();
+                _isAudioPlaying = false;
+                AudioPlayPauseIcon.Text = "";
+            }
+            else
+            {
+                AudioPlayer.Play();
+                _isAudioPlaying = true;
+                AudioPlayPauseIcon.Text = "";
+            }
+        }
+
+        private async void AudioPrevBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (_audioPlaylist.Count == 0) return;
+            _audioIndex = (_audioIndex - 1 + _audioPlaylist.Count) % _audioPlaylist.Count;
+            await PlayAudioTrackAsync(_audioPlaylist[_audioIndex]);
+        }
+
+        private async void AudioNextBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (_audioPlaylist.Count == 0) return;
+            _audioIndex = (_audioIndex + 1) % _audioPlaylist.Count;
+            await PlayAudioTrackAsync(_audioPlaylist[_audioIndex]);
+        }
+
+        private void CloseAudioBarBtn_Click(object sender, RoutedEventArgs e)
+        {
+            AudioPlayer.Stop();
+            AudioPlayer.Source = null;
+            _isAudioPlaying = false;
+            AudioPlayerBar.Visibility = Visibility.Collapsed;
+        }
+
+        private async void AudioPlayer_MediaEnded(object sender, RoutedEventArgs e)
+        {
+            if (_audioPlaylist.Count > 1 && _audioIndex + 1 < _audioPlaylist.Count)
+            {
+                _audioIndex++;
+                await PlayAudioTrackAsync(_audioPlaylist[_audioIndex]);
+            }
+            else
+            {
+                _isAudioPlaying = false;
+                AudioPlayPauseIcon.Text = "";
+            }
+        }
+
+        private void AudioPlayer_MediaFailed(object sender, ExceptionRoutedEventArgs e)
+        {
+            _isAudioPlaying = false;
+            AudioPlayPauseIcon.Text = "";
+            Log("Audio failed: " + (e != null ? e.ErrorMessage : "unknown"));
+            ShowToast("Unable to play audio stream.");
+        }
 
         private async Task LoadPhotosAndAlbumsAsync(long albumId)
         {
@@ -1032,61 +1411,223 @@ namespace VKMetroW10M
             DetailHost.Children.Clear();
             CommentInputBar.Visibility = Visibility.Collapsed;
             DetailOverlay.Visibility = Visibility.Visible;
-            BusyRing.IsActive = true;
-            try
-            {
-                Grid wsBar = new Grid { Margin = new Thickness(0, 0, 0, 12) };
-                wsBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                wsBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
-                wsBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                TextBox wsBox = new TextBox { PlaceholderText = "search posts in " + g.Name + "...", Background = new SolidColorBrush(Colors.Black), Foreground = WhiteBrush, BorderBrush = LineBrush, BorderThickness = new Thickness(2) };
-                Grid.SetColumn(wsBox, 0);
-                wsBar.Children.Add(wsBox);
-                Button wsBtn = new Button { Background = AccentBrush, BorderThickness = new Thickness(0), Padding = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Stretch, Content = new TextBlock { Text = "\uE721", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 14, Foreground = new SolidColorBrush(Colors.White) } };
-                Grid.SetColumn(wsBtn, 2);
-                wsBar.Children.Add(wsBtn);
-                StackPanel wallPostsHost = new StackPanel();
-                wsBtn.Click += async (s, ev) =>
-                {
-                    string q = wsBox.Text != null ? wsBox.Text.Trim() : "";
-                    BusyRing.IsActive = true;
-                    try
-                    {
-                        wallPostsHost.Children.Clear();
-                        List<VkPost> found = string.IsNullOrWhiteSpace(q) ? await _api.GetWallAsync(-g.Id, 50) : await _api.SearchWallAsync(-g.Id, q, 50);
-                        if (found.Count == 0) wallPostsHost.Children.Add(new TextBlock { Text = "No matching posts.", FontSize = 14, Foreground = SubBrush });
-                        foreach (VkPost p in found) wallPostsHost.Children.Add(BuildPostBlock(p));
-                    }
-                    catch (Exception ex) { ShowToast(ex.Message); }
-                    finally { BusyRing.IsActive = false; }
-                };
-                DetailHost.Children.Add(wsBar);
-                DetailHost.Children.Add(wallPostsHost);
 
-                List<VkPost> posts = await _api.GetWallAsync(-g.Id, 50, 0);
-                foreach (VkPost p in posts) wallPostsHost.Children.Add(BuildPostBlock(p));
-                int wallOffset = posts.Count;
-                if (posts.Count >= 50)
+            StackPanel tabRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+            Button tabWall = new Button { Background = AccentBrush, Foreground = new SolidColorBrush(Colors.White), BorderThickness = new Thickness(0), Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 6, 0), Content = new TextBlock { Text = "wall", FontSize = 12 } };
+            Button tabVideos = new Button { Background = new SolidColorBrush(Colors.Transparent), Foreground = SubBrush, BorderBrush = LineBrush, BorderThickness = new Thickness(1), Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 6, 0), Content = new TextBlock { Text = "videos", FontSize = 12 } };
+            Button tabPhotos = new Button { Background = new SolidColorBrush(Colors.Transparent), Foreground = SubBrush, BorderBrush = LineBrush, BorderThickness = new Thickness(1), Padding = new Thickness(12, 6, 12, 6), Content = new TextBlock { Text = "photos", FontSize = 12 } };
+            tabRow.Children.Add(tabWall);
+            tabRow.Children.Add(tabVideos);
+            tabRow.Children.Add(tabPhotos);
+            DetailHost.Children.Add(tabRow);
+
+            StackPanel tabContent = new StackPanel();
+            DetailHost.Children.Add(tabContent);
+
+            Action<string> setTabStyle = (active) =>
+            {
+                tabWall.Background = active == "wall" ? AccentBrush : new SolidColorBrush(Colors.Transparent);
+                tabWall.Foreground = active == "wall" ? new SolidColorBrush(Colors.White) : SubBrush;
+                tabVideos.Background = active == "videos" ? AccentBrush : new SolidColorBrush(Colors.Transparent);
+                tabVideos.Foreground = active == "videos" ? new SolidColorBrush(Colors.White) : SubBrush;
+                tabPhotos.Background = active == "photos" ? AccentBrush : new SolidColorBrush(Colors.Transparent);
+                tabPhotos.Foreground = active == "photos" ? new SolidColorBrush(Colors.White) : SubBrush;
+            };
+
+            Func<Task> loadWallSection = async () =>
+            {
+                setTabStyle("wall");
+                tabContent.Children.Clear();
+                BusyRing.IsActive = true;
+                try
                 {
-                    Button moreWallBtn = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 10, 0, 10), Margin = new Thickness(0, 8, 0, 14), Content = new TextBlock { Text = "load more posts", FontSize = 13, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
-                    moreWallBtn.Click += async (s, ev) =>
+                    Grid wsBar = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+                    wsBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    wsBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+                    wsBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    TextBox wsBox = new TextBox { PlaceholderText = "search posts in " + g.Name + "...", Background = new SolidColorBrush(Colors.Black), Foreground = WhiteBrush, BorderBrush = LineBrush, BorderThickness = new Thickness(2) };
+                    Grid.SetColumn(wsBox, 0);
+                    wsBar.Children.Add(wsBox);
+                    Button wsBtn = new Button { Background = AccentBrush, BorderThickness = new Thickness(0), Padding = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Stretch, Content = new TextBlock { Text = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 14, Foreground = new SolidColorBrush(Colors.White) } };
+                    Grid.SetColumn(wsBtn, 2);
+                    wsBar.Children.Add(wsBtn);
+
+                    TextBlock countTxt = new TextBlock { FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 0, 0, 8) };
+                    StackPanel wallPostsHost = new StackPanel();
+                    StackPanel wallPagerHost = new StackPanel();
+
+                    Func<string, Task> renderWallOrSearch = async (string q) =>
                     {
                         BusyRing.IsActive = true;
                         try
                         {
-                            List<VkPost> more = await _api.GetWallAsync(-g.Id, 50, wallOffset);
-                            wallOffset += more.Count;
-                            foreach (VkPost mp in more) wallPostsHost.Children.Add(BuildPostBlock(mp));
-                            if (more.Count < 50) moreWallBtn.Visibility = Visibility.Collapsed;
+                            wallPostsHost.Children.Clear();
+                            wallPagerHost.Children.Clear();
+                            bool isSearch = !string.IsNullOrWhiteSpace(q);
+                            Tuple<List<VkPost>, int> page = isSearch
+                                ? await _api.SearchWallPageAsync(-g.Id, q, 100, 0)
+                                : await _api.GetWallPageAsync(-g.Id, 100, 0);
+
+                            List<VkPost> posts = page.Item1;
+                            int total = page.Item2;
+                            countTxt.Text = (isSearch ? "SEARCH RESULTS" : "ALL WALL POSTS") + "  (" + total + ")";
+
+                            if (posts.Count == 0)
+                                wallPostsHost.Children.Add(new TextBlock { Text = isSearch ? "No matching posts." : "No posts on this wall.", FontSize = 14, Foreground = SubBrush });
+                            foreach (VkPost p in posts) wallPostsHost.Children.Add(BuildPostBlock(p));
+
+                            int offset = 100;
+                            if (posts.Count > 0 && (offset < total || posts.Count >= 100))
+                            {
+                                Button moreBtn = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 10, 0, 10), Margin = new Thickness(0, 8, 0, 14), Content = new TextBlock { Text = isSearch ? "load more results" : "load more posts", FontSize = 13, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
+                                moreBtn.Click += async (s2, ev2) =>
+                                {
+                                    BusyRing.IsActive = true;
+                                    try
+                                    {
+                                        Tuple<List<VkPost>, int> next = isSearch
+                                            ? await _api.SearchWallPageAsync(-g.Id, q, 100, offset)
+                                            : await _api.GetWallPageAsync(-g.Id, 100, offset);
+                                        offset += 100;
+                                        foreach (VkPost mp in next.Item1) wallPostsHost.Children.Add(BuildPostBlock(mp));
+                                        if (next.Item1.Count == 0 || (next.Item2 > 0 && offset >= next.Item2)) moreBtn.Visibility = Visibility.Collapsed;
+                                    }
+                                    catch (Exception ex) { ShowToast(ex.Message); }
+                                    finally { BusyRing.IsActive = false; }
+                                };
+                                wallPagerHost.Children.Add(moreBtn);
+                            }
                         }
                         catch (Exception ex) { ShowToast(ex.Message); }
                         finally { BusyRing.IsActive = false; }
                     };
-                    DetailHost.Children.Add(moreWallBtn);
+
+                    wsBtn.Click += async (s, ev) => { await renderWallOrSearch(wsBox.Text != null ? wsBox.Text.Trim() : ""); };
+
+                    tabContent.Children.Add(wsBar);
+                    tabContent.Children.Add(countTxt);
+                    tabContent.Children.Add(wallPostsHost);
+                    tabContent.Children.Add(wallPagerHost);
+
+                    await renderWallOrSearch("");
                 }
-            }
-            catch (Exception ex) { ShowToast(ex.Message); }
-            finally { BusyRing.IsActive = false; }
+                catch (Exception ex) { ShowToast(ex.Message); }
+                finally { BusyRing.IsActive = false; }
+            };
+
+            Func<Task> loadVideosSection = async () =>
+            {
+                setTabStyle("videos");
+                tabContent.Children.Clear();
+                BusyRing.IsActive = true;
+                try
+                {
+                    Tuple<List<VkVideo>, int> page = await _api.GetOwnerVideosAsync(-g.Id, 100, 0);
+                    List<VkVideo> vids = page.Item1;
+                    int total = page.Item2;
+                    tabContent.Children.Add(new TextBlock { Text = "COMMUNITY VIDEOS  (" + total + ")", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 0, 0, 8) });
+                    if (vids.Count == 0)
+                    {
+                        tabContent.Children.Add(new TextBlock { Text = "No videos in this community's Videos section.", FontSize = 14, Foreground = SubBrush });
+                        return;
+                    }
+                    StackPanel vHost = new StackPanel();
+                    foreach (VkVideo v in vids) vHost.Children.Add(BuildSearchVideoRow(v));
+                    tabContent.Children.Add(vHost);
+                    int offset = 100;
+                    if (offset < total || vids.Count >= 100)
+                    {
+                        Button moreV = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 10, 0, 10), Margin = new Thickness(0, 8, 0, 14), Content = new TextBlock { Text = "load more videos", FontSize = 13, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
+                        moreV.Click += async (s, ev) =>
+                        {
+                            BusyRing.IsActive = true;
+                            try
+                            {
+                                Tuple<List<VkVideo>, int> next = await _api.GetOwnerVideosAsync(-g.Id, 100, offset);
+                                offset += 100;
+                                foreach (VkVideo nv in next.Item1) vHost.Children.Add(BuildSearchVideoRow(nv));
+                                if (next.Item1.Count == 0 || (next.Item2 > 0 && offset >= next.Item2)) moreV.Visibility = Visibility.Collapsed;
+                            }
+                            catch (Exception ex) { ShowToast(ex.Message); }
+                            finally { BusyRing.IsActive = false; }
+                        };
+                        tabContent.Children.Add(moreV);
+                    }
+                }
+                catch (Exception ex) { ShowToast(ex.Message); }
+                finally { BusyRing.IsActive = false; }
+            };
+
+            Func<Task> loadPhotosSection = async () =>
+            {
+                setTabStyle("photos");
+                tabContent.Children.Clear();
+                BusyRing.IsActive = true;
+                try
+                {
+                    Tuple<List<VkPhoto>, int> page = await _api.GetOwnerPhotosAsync(-g.Id, 100, 0);
+                    List<VkPhoto> phs = page.Item1;
+                    int total = page.Item2;
+                    tabContent.Children.Add(new TextBlock { Text = "COMMUNITY PHOTOS  (" + total + ")", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 0, 0, 8) });
+                    if (phs.Count == 0)
+                    {
+                        tabContent.Children.Add(new TextBlock { Text = "No photos in this community's Photos section.", FontSize = 14, Foreground = SubBrush });
+                        return;
+                    }
+                    StackPanel pHost = new StackPanel();
+                    Action<List<VkPhoto>> appendPhotoGrid = (batch) =>
+                    {
+                        for (int i = 0; i < batch.Count; i += 2)
+                        {
+                            Grid r = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+                            r.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                            r.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
+                            r.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                            for (int c = 0; c < 2 && i + c < batch.Count; c++)
+                            {
+                                VkPhoto ph = batch[i + c];
+                                Border tile = new Border { Height = 150, Background = new SolidColorBrush(Color.FromArgb(255, 18, 18, 18)) };
+                                if (!string.IsNullOrWhiteSpace(ph.ThumbUrl))
+                                    try { tile.Child = new Image { Source = new BitmapImage(new Uri(ph.ThumbUrl)), Stretch = Stretch.UniformToFill }; } catch { }
+                                Button pb = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent), Content = tile };
+                                pb.Click += (s2, ev2) => OpenPhotoViewer(ph.FullUrl);
+                                Grid.SetColumn(pb, c * 2);
+                                r.Children.Add(pb);
+                            }
+                            pHost.Children.Add(r);
+                        }
+                    };
+                    appendPhotoGrid(phs);
+                    tabContent.Children.Add(pHost);
+                    int offset = 100;
+                    if (offset < total || phs.Count >= 100)
+                    {
+                        Button moreP = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 10, 0, 10), Margin = new Thickness(0, 8, 0, 14), Content = new TextBlock { Text = "load more photos", FontSize = 13, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
+                        moreP.Click += async (s, ev) =>
+                        {
+                            BusyRing.IsActive = true;
+                            try
+                            {
+                                Tuple<List<VkPhoto>, int> next = await _api.GetOwnerPhotosAsync(-g.Id, 100, offset);
+                                offset += 100;
+                                appendPhotoGrid(next.Item1);
+                                if (next.Item1.Count == 0 || (next.Item2 > 0 && offset >= next.Item2)) moreP.Visibility = Visibility.Collapsed;
+                            }
+                            catch (Exception ex) { ShowToast(ex.Message); }
+                            finally { BusyRing.IsActive = false; }
+                        };
+                        tabContent.Children.Add(moreP);
+                    }
+                }
+                catch (Exception ex) { ShowToast(ex.Message); }
+                finally { BusyRing.IsActive = false; }
+            };
+
+            tabWall.Click += async (s, ev) => await loadWallSection();
+            tabVideos.Click += async (s, ev) => await loadVideosSection();
+            tabPhotos.Click += async (s, ev) => await loadPhotosSection();
+
+            await loadWallSection();
         }
 
         private async Task LoadDocsAsync()
@@ -1178,22 +1719,46 @@ namespace VKMetroW10M
             finally { BusyRing.IsActive = false; }
         }
 
+        private UIElement BuildAlertRow(VkNotification a)
+        {
+            StackPanel sp = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+            sp.Children.Add(new TextBlock { Text = a.Type.ToUpper(), FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush });
+            sp.Children.Add(new TextBlock { Text = a.Summary, FontSize = 14, FontWeight = FontWeights.Light, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) });
+            sp.Children.Add(new TextBlock { Text = FormatUnix(a.DateUnix), FontSize = 11, Foreground = SubBrush, Margin = new Thickness(0, 0, 0, 8) });
+            sp.Children.Add(new Border { Height = 1, Background = LineBrush });
+            return sp;
+        }
+
         private async Task LoadAlertsAsync()
         {
             BusyRing.IsActive = true;
             try
             {
                 AlertsHost.Children.Clear();
-                List<VkNotification> alerts = await _api.GetNotificationsAsync(100);
+                Tuple<List<VkNotification>, string> page = await _api.GetNotificationsPagedAsync("", 100);
+                List<VkNotification> alerts = page.Item1;
+                string nextFrom = page.Item2;
                 if (alerts.Count == 0) AlertsHost.Children.Add(new TextBlock { Text = "No recent alerts.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = SubBrush });
-                foreach (VkNotification a in alerts)
+                StackPanel listHost = new StackPanel();
+                foreach (VkNotification a in alerts) listHost.Children.Add(BuildAlertRow(a));
+                AlertsHost.Children.Add(listHost);
+                if (!string.IsNullOrWhiteSpace(nextFrom))
                 {
-                    StackPanel sp = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
-                    sp.Children.Add(new TextBlock { Text = a.Type.ToUpper(), FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush });
-                    sp.Children.Add(new TextBlock { Text = a.Summary, FontSize = 14, FontWeight = FontWeights.Light, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) });
-                    sp.Children.Add(new TextBlock { Text = FormatUnix(a.DateUnix), FontSize = 11, Foreground = SubBrush, Margin = new Thickness(0, 0, 0, 8) });
-                    sp.Children.Add(new Border { Height = 1, Background = LineBrush });
-                    AlertsHost.Children.Add(sp);
+                    Button moreAl = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 10, 0, 10), Margin = new Thickness(0, 8, 0, 14), Content = new TextBlock { Text = "load more alerts", FontSize = 13, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
+                    moreAl.Click += async (s, ev) =>
+                    {
+                        BusyRing.IsActive = true;
+                        try
+                        {
+                            Tuple<List<VkNotification>, string> next = await _api.GetNotificationsPagedAsync(nextFrom, 100);
+                            nextFrom = next.Item2;
+                            foreach (VkNotification na in next.Item1) listHost.Children.Add(BuildAlertRow(na));
+                            if (next.Item1.Count == 0 || string.IsNullOrWhiteSpace(nextFrom)) moreAl.Visibility = Visibility.Collapsed;
+                        }
+                        catch (Exception ex) { ShowToast(ex.Message); }
+                        finally { BusyRing.IsActive = false; }
+                    };
+                    AlertsHost.Children.Add(moreAl);
                 }
                 Log("Loaded " + alerts.Count + " alerts.");
             }
@@ -1473,8 +2038,8 @@ namespace VKMetroW10M
             DetailHost.Children.Add(new TextBlock { Text = "1. Sign-in: Use VFeed (App ID 4083558) on vkhost.github.io for full feed, photos, docs, alerts, groups, friends, and search access.\n\n2. IP Match: If you sign in on another phone, connect your Lumia through Every Proxy (port 8080) so VK sees the same IP address.\n\n3. Translation: Cyrillic post text and community names are automatically translated to English.\n\n4. VK Server Limits: VK restricts private messages and VK Music audio streams to official VK-approved apps; videos play directly inside Metro VK via MediaElement or the in-app WebView player.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = WhiteBrush, TextWrapping = TextWrapping.Wrap });
         }
 
-        private void JumpSearchBtn_Click(object sender, RoutedEventArgs e) { MainPivot.SelectedIndex = 9; }
-        private void JumpSettingsBtn_Click(object sender, RoutedEventArgs e) { MainPivot.SelectedIndex = 10; }
+        private void JumpSearchBtn_Click(object sender, RoutedEventArgs e) { MainPivot.SelectedIndex = 10; }
+        private void JumpSettingsBtn_Click(object sender, RoutedEventArgs e) { MainPivot.SelectedIndex = 11; }
 
         private async void OpenVkOAuthBtn_Click(object sender, RoutedEventArgs e)
         {
@@ -1702,7 +2267,7 @@ namespace VKMetroW10M
 
         private async void OpenMyProfileBtn_Click(object sender, RoutedEventArgs e)
         {
-            if (!_api.HasToken) { MainPivot.SelectedIndex = 10; return; }
+            if (!_api.HasToken) { MainPivot.SelectedIndex = 11; return; }
             DetailTitleTxt.Text = "my profile";
             DetailHost.Children.Clear();
             CommentInputBar.Visibility = Visibility.Collapsed;
@@ -1729,13 +2294,15 @@ namespace VKMetroW10M
                 DetailHost.Children.Add(new Border { Height = 1, Background = LineBrush, Margin = new Thickness(0, 0, 0, 12) });
                 DetailHost.Children.Add(new TextBlock { Text = "MY WALL", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBrush, Margin = new Thickness(0, 0, 0, 10) });
 
-                List<VkPost> posts = await _api.GetWallAsync(me.Id, 50, 0);
+                Tuple<List<VkPost>, int> myPage = await _api.GetWallPageAsync(me.Id, 100, 0);
+                List<VkPost> posts = myPage.Item1;
+                int myTotal = myPage.Item2;
                 if (posts.Count == 0) DetailHost.Children.Add(new TextBlock { Text = "No posts on your wall yet.", FontSize = 14, FontWeight = FontWeights.Light, Foreground = SubBrush });
                 StackPanel myWallHost = new StackPanel();
                 foreach (VkPost p in posts) myWallHost.Children.Add(BuildPostBlock(p));
                 DetailHost.Children.Add(myWallHost);
-                int myOff = posts.Count;
-                if (posts.Count >= 50)
+                int myOff = 100;
+                if (posts.Count > 0 && (myOff < myTotal || posts.Count >= 100))
                 {
                     Button moreMy = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Colors.Transparent), BorderBrush = AccentBrush, BorderThickness = new Thickness(2), Padding = new Thickness(0, 10, 0, 10), Margin = new Thickness(0, 8, 0, 14), Content = new TextBlock { Text = "load more posts", FontSize = 13, Foreground = WhiteBrush, HorizontalAlignment = HorizontalAlignment.Center } };
                     moreMy.Click += async (s, ev) =>
@@ -1743,10 +2310,10 @@ namespace VKMetroW10M
                         BusyRing.IsActive = true;
                         try
                         {
-                            List<VkPost> next = await _api.GetWallAsync(me.Id, 50, myOff);
-                            myOff += next.Count;
-                            foreach (VkPost np in next) myWallHost.Children.Add(BuildPostBlock(np));
-                            if (next.Count < 50) moreMy.Visibility = Visibility.Collapsed;
+                            Tuple<List<VkPost>, int> next = await _api.GetWallPageAsync(me.Id, 100, myOff);
+                            myOff += 100;
+                            foreach (VkPost np in next.Item1) myWallHost.Children.Add(BuildPostBlock(np));
+                            if (next.Item1.Count == 0 || (next.Item2 > 0 && myOff >= next.Item2)) moreMy.Visibility = Visibility.Collapsed;
                         }
                         catch (Exception ex) { ShowToast(ex.Message); }
                         finally { BusyRing.IsActive = false; }

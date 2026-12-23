@@ -119,6 +119,25 @@
                 </ScrollViewer>
             </PivotItem>
 
+            <PivotItem Header="music">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="2,4,2,64">
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="MusicSearchBox" PlaceholderText="search vk music..." Background="#000000" Foreground="#FFFFFF" BorderBrush="#444444" BorderThickness="2" />
+                            <Button Grid.Column="2" Click="MusicSearchBtn_Click" Background="#0077FF" BorderThickness="0" Padding="14,0" VerticalAlignment="Stretch">
+                                <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="#FFFFFF" />
+                            </Button>
+                        </Grid>
+                        <StackPanel x:Name="MusicHost" />
+                    </StackPanel>
+                </ScrollViewer>
+            </PivotItem>
+
             <PivotItem Header="photos">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="2,4,2,28">
@@ -187,7 +206,7 @@
             <PivotItem Header="settings">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="2,6,2,32">
-                        <TextBlock Text="ACCOUNT  •  METRO VK v0.0.2.14" FontSize="11" FontWeight="SemiBold" CharacterSpacing="140" Foreground="#0077FF" Margin="0,0,0,6" />
+                        <TextBlock Text="ACCOUNT  •  METRO VK v0.0.2.15" FontSize="11" FontWeight="SemiBold" CharacterSpacing="140" Foreground="#0077FF" Margin="0,0,0,6" />
                         <TextBlock x:Name="AccountStatusTxt" Text="Not signed in." FontSize="15" FontWeight="Light" Foreground="#FFFFFF" Margin="0,0,0,10" TextWrapping="Wrap" />
 
                         <TextBlock Text="SIGN IN WITH PHONE / EMAIL &amp; PASSWORD" FontSize="11" FontWeight="SemiBold" CharacterSpacing="120" Foreground="#0077FF" Margin="0,2,0,6" />
@@ -352,6 +371,34 @@
             </PivotItem>
         </Pivot>
 
+        <!-- Persistent Mini Audio Player Bar (supports MP3 and HLS .m3u8) -->
+        <Grid x:Name="AudioPlayerBar" Grid.Row="1" VerticalAlignment="Bottom" Background="#EE141414" BorderBrush="#0077FF" BorderThickness="0,2,0,0" Padding="8,6" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button Grid.Column="0" Click="AudioPrevBtn_Click" Background="Transparent" BorderThickness="0" Padding="8,4">
+                <TextBlock Text="&#xE892;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="#FFFFFF" />
+            </Button>
+            <Button Grid.Column="1" Click="AudioPlayPauseBtn_Click" Background="Transparent" BorderThickness="0" Padding="8,4">
+                <TextBlock x:Name="AudioPlayPauseIcon" Text="&#xE769;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="#0077FF" />
+            </Button>
+            <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="6,0">
+                <TextBlock x:Name="AudioNowTitleTxt" Text="" FontSize="12" FontWeight="SemiBold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="AudioNowArtistTxt" Text="" FontSize="10" Foreground="#AAAAAA" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Button Grid.Column="3" Click="AudioNextBtn_Click" Background="Transparent" BorderThickness="0" Padding="8,4">
+                <TextBlock Text="&#xE893;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="#FFFFFF" />
+            </Button>
+            <Button Grid.Column="4" Click="CloseAudioBarBtn_Click" Background="Transparent" BorderThickness="0" Padding="8,4">
+                <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="#AAAAAA" />
+            </Button>
+            <MediaElement x:Name="AudioPlayer" AudioCategory="BackgroundCapableMedia" AutoPlay="True" Visibility="Collapsed" MediaEnded="AudioPlayer_MediaEnded" MediaFailed="AudioPlayer_MediaFailed" />
+        </Grid>
+
         <!-- Authentic Metro Bottom App Bar (borderless transparent circular-free icons) -->
         <Grid x:Name="AppBarGrid" Grid.Row="2" Background="#0A0A0A" BorderBrush="#1C1C1C" BorderThickness="0,1,0,0" Padding="0,6,0,8">
             <Grid.ColumnDefinitions>
@@ -507,21 +554,23 @@
             </Grid>
         </Grid>
 
-        <!-- Native Video & Audio Player Overlay (MediaElement + In-App WebView Fallback) -->
+        <!-- Native Video Player Overlay (Hardware MediaElement MP4/HLS + Quality Picker + WebView Fallback) -->
         <Grid x:Name="VideoOverlay" Grid.RowSpan="3" Background="#000000" Visibility="Collapsed">
-            <MediaElement x:Name="VideoPlayer" AreTransportControlsEnabled="True" AutoPlay="True" Stretch="Uniform" Visibility="Collapsed" />
+            <MediaElement x:Name="VideoPlayer" AreTransportControlsEnabled="True" AutoPlay="True" Stretch="Uniform" Visibility="Collapsed" MediaFailed="VideoPlayer_MediaFailed" />
             <WebView x:Name="VideoWebPlayer" Margin="0,48,0,0" Visibility="Collapsed" />
-            <Grid VerticalAlignment="Top" Padding="10" Background="Transparent">
+            <Grid VerticalAlignment="Top" Padding="8,6" Background="#AA000000">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Button Grid.Column="0" Click="CloseVideoBtn_Click" Background="Transparent" BorderThickness="0" Padding="10,6">
                     <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="#FFFFFF" />
                 </Button>
-                <TextBlock x:Name="VideoTitleTxt" Grid.Column="1" FontSize="13" Foreground="#FFFFFF" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis" />
-                <Button Grid.Column="2" Click="OpenVideoBrowserBtn_Click" Background="Transparent" BorderThickness="0" Padding="10,6">
+                <TextBlock x:Name="VideoTitleTxt" Grid.Column="1" FontSize="13" Foreground="#FFFFFF" VerticalAlignment="Center" Margin="6,0" TextTrimming="CharacterEllipsis" />
+                <ComboBox x:Name="VideoQualityPicker" Grid.Column="2" Visibility="Collapsed" MinWidth="78" Margin="4,0" Background="#CC111111" Foreground="#FFFFFF" BorderBrush="#0077FF" BorderThickness="1" SelectionChanged="VideoQualityPicker_SelectionChanged" />
+                <Button Grid.Column="3" Click="OpenVideoBrowserBtn_Click" Background="Transparent" BorderThickness="0" Padding="10,6">
                     <TextBlock Text="&#xE8A7;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="#FFFFFF" />
                 </Button>
             </Grid>

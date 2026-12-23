@@ -43,8 +43,12 @@ namespace VKMetroW10M.Models
         public string VideoPlayerUrl { get; set; } = "";
         public long VideoOwnerId { get; set; }
         public long VideoId { get; set; }
+        public string VideoAccessKey { get; set; } = "";
         public string AudioTitle { get; set; } = "";
         public string AudioUrl { get; set; } = "";
+        public long AudioOwnerId { get; set; }
+        public long AudioId { get; set; }
+        public string AudioAccessKey { get; set; } = "";
         public int LikesCount { get; set; }
         public bool UserLiked { get; set; }
         public int CommentsCount { get; set; }
@@ -92,12 +96,25 @@ namespace VKMetroW10M.Models
     {
         public long OwnerId { get; set; }
         public long VideoId { get; set; }
+        public string AccessKey { get; set; } = "";
         public string Title { get; set; } = "";
         public string ThumbUrl { get; set; } = "";
         public string PlayerUrl { get; set; } = "";
         public string DirectMp4Url { get; set; } = "";
+        public Dictionary<string, string> StreamUrls { get; set; } = new Dictionary<string, string>();
         public int DurationSec { get; set; }
         public int Views { get; set; }
+    }
+
+    public class VkAudio
+    {
+        public long OwnerId { get; set; }
+        public long AudioId { get; set; }
+        public string AccessKey { get; set; } = "";
+        public string Artist { get; set; } = "";
+        public string Title { get; set; } = "";
+        public int DurationSec { get; set; }
+        public string Url { get; set; } = "";
     }
 
     public class VkPhoto
