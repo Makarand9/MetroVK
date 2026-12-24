@@ -206,7 +206,7 @@
             <PivotItem Header="settings">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="2,6,2,32">
-                        <TextBlock Text="ACCOUNT  •  METRO VK v0.0.2.17" FontSize="11" FontWeight="SemiBold" CharacterSpacing="140" Foreground="#0077FF" Margin="0,0,0,6" />
+                        <TextBlock Text="ACCOUNT  •  METRO VK v0.0.2.18" FontSize="11" FontWeight="SemiBold" CharacterSpacing="140" Foreground="#0077FF" Margin="0,0,0,6" />
                         <TextBlock x:Name="AccountStatusTxt" Text="Not signed in." FontSize="15" FontWeight="Light" Foreground="#FFFFFF" Margin="0,0,0,10" TextWrapping="Wrap" />
 
                         <TextBlock Text="SIGN IN WITH PHONE / EMAIL &amp; PASSWORD" FontSize="11" FontWeight="SemiBold" CharacterSpacing="120" Foreground="#0077FF" Margin="0,2,0,6" />

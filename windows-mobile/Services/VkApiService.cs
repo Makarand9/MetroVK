@@ -22,7 +22,7 @@ namespace VKMetroW10M.Services
         {
             _http = new HttpClient();
             _http.Timeout = TimeSpan.FromSeconds(25);
-            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "VKMetroW10M/0.0.2.17 (Windows 10 Mobile)");
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "VKMetroW10M/0.0.2.18 (Windows 10 Mobile)");
 
             _mediaHttp = new HttpClient();
             _mediaHttp.Timeout = TimeSpan.FromSeconds(25);

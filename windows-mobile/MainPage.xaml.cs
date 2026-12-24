@@ -85,7 +85,7 @@ namespace VKMetroW10M
                 _api.SetToken(_storage.Settings.AccessToken);
                 HeaderUserTxt.Text = _storage.Settings.UserName ?? "";
                 AccountStatusTxt.Text = "Signed in as " + (_storage.Settings.UserName ?? "VK User");
-                Log("Metro VK v0.0.2.17 ready.");
+                Log("Metro VK v0.0.2.18 ready.");
                 await LoadActivePivotAsync();
                 if (!_storage.Settings.InvisibleMode)
                 {
@@ -94,7 +94,7 @@ namespace VKMetroW10M
             }
             else
             {
-                Log("Metro VK v0.0.2.17 ready. Sign in on settings.");
+                Log("Metro VK v0.0.2.18 ready. Sign in on settings.");
                 MainPivot.SelectedIndex = 11;
             }
         }
@@ -1030,6 +1030,57 @@ namespace VKMetroW10M
             }
             catch (Exception ex) { ShowToast(ex.Message); }
             finally { BusyRing.IsActive = false; }
+        }
+
+
+        // Gecko on-demand handoff (external browser/URI launch instead of crashing EdgeHTML WebView)
+        public async void HandleProtocolCallback(Uri uri)
+        {
+            if (uri == null) return;
+            string raw = uri.OriginalString;
+            string candidate = raw;
+            if (raw.IndexOf("access_token=", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                int idx = raw.IndexOf("access_token=", StringComparison.OrdinalIgnoreCase);
+                candidate = "https://oauth.vk.com/blank.html#" + raw.Substring(idx);
+            }
+            try
+            {
+                if (TokenBox != null) TokenBox.Text = candidate;
+                string extracted = VkApiService.ExtractTokenFromInput(candidate);
+                if (string.IsNullOrWhiteSpace(extracted)) extracted = candidate;
+                await CompleteSignInWithTokenAsync(extracted);
+                ShowToast("Token received from Gecko callback.");
+            }
+            catch (Exception ex)
+            {
+                ShowToast("Callback error: " + ex.Message);
+            }
+        }
+
+        private async Task<bool> LaunchGeckoOnDemandAsync(string targetUrl)
+        {
+            if (string.IsNullOrWhiteSpace(targetUrl)) return false;
+            try
+            {
+                Uri uri = new Uri(targetUrl);
+                var opts = new Windows.System.LauncherOptions();
+                opts.TargetApplicationPackageFamilyName = "Gecko_8wekyb3d8bbwe";
+                bool launched = await Windows.System.Launcher.LaunchUriAsync(uri, opts);
+                if (launched) return true;
+            }
+            catch { }
+
+            try
+            {
+                Uri uri = new Uri(targetUrl);
+                return await Windows.System.Launcher.LaunchUriAsync(uri);
+            }
+            catch (Exception ex)
+            {
+                ShowToast("Unable to launch Gecko: " + ex.Message);
+                return false;
+            }
         }
 
         private async void VideoSearchBtn_Click(object sender, RoutedEventArgs e) { await LoadVideosAsync(VideoSearchBox.Text); }
@@ -2349,7 +2400,7 @@ namespace VKMetroW10M
             string cid = AppIdBox.Text != null ? AppIdBox.Text.Trim() : "4083558";
             _storage.Settings.CustomAppId = cid;
             await _storage.SaveAsync();
-            await Launcher.LaunchUriAsync(new Uri(_api.BuildOAuthUrl(cid)));
+            await LaunchGeckoOnDemandAsync(_api.BuildOAuthUrl(cid));
         }
 
         private async Task CompleteSignInWithTokenAsync(string token)
@@ -2429,8 +2480,12 @@ namespace VKMetroW10M
                     Login2FaHintTxt.Text = "2FA required (" + (string.IsNullOrWhiteSpace(r.ValidationType) ? "sms/app" : r.ValidationType) + "). Enter code or tap sms.";
                     if (!string.IsNullOrWhiteSpace(r.RedirectUri) && string.IsNullOrWhiteSpace(_pendingValidationSid))
                     {
-                        AuthWebOverlay.Visibility = Visibility.Visible;
-                        AuthWebView.Navigate(new Uri(r.RedirectUri));
+                        bool launched2Fa = await LaunchGeckoOnDemandAsync(r.RedirectUri);
+                        if (!launched2Fa)
+                        {
+                            AuthWebOverlay.Visibility = Visibility.Visible;
+                            AuthWebView.Navigate(new Uri(r.RedirectUri));
+                        }
                     }
                     else
                     {
@@ -2462,10 +2517,16 @@ namespace VKMetroW10M
             ShowToast(ok ? "SMS code requested from VK." : "Could not request SMS.");
         }
 
-        private void OpenInAppWebLogin(string cid)
+        private async void OpenInAppWebLogin(string cid)
         {
-            AuthWebOverlay.Visibility = Visibility.Visible;
-            AuthWebView.Navigate(new Uri(_api.BuildOAuthUrl(cid)));
+            string clientId = string.IsNullOrWhiteSpace(cid) ? "2274003" : cid.Trim();
+            string url = _api.BuildOAuthUrl(clientId);
+            bool launched = await LaunchGeckoOnDemandAsync(url);
+            if (!launched)
+            {
+                AuthWebOverlay.Visibility = Visibility.Visible;
+                AuthWebView.Navigate(new Uri(url));
+            }
         }
 
         private async void InAppWebLoginBtn_Click(object sender, RoutedEventArgs e)

@@ -48,4 +48,30 @@ namespace VKMetroW10M
             deferral.Complete();
         }
     }
+
+        protected override void OnActivated(IActivatedEventArgs args)
+        {
+            base.OnActivated(args);
+            Frame rootFrame = Window.Current.Content as Frame;
+            if (rootFrame == null)
+            {
+                rootFrame = new Frame();
+                Window.Current.Content = rootFrame;
+            }
+            if (rootFrame.Content == null)
+            {
+                rootFrame.Navigate(typeof(MainPage));
+            }
+            Window.Current.Activate();
+
+            if (args.Kind == ActivationKind.Protocol)
+            {
+                ProtocolActivatedEventArgs pArgs = args as ProtocolActivatedEventArgs;
+                MainPage page = rootFrame.Content as MainPage;
+                if (page != null && pArgs != null && pArgs.Uri != null)
+                {
+                    page.HandleProtocolCallback(pArgs.Uri);
+                }
+            }
+        }
 }
